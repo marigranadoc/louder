@@ -21,6 +21,16 @@ export async function authenticate(email, pin) {
     signal: AbortSignal.timeout(12000),
     redirect: "error",
   });
+  if (response.status === 429) {
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(
+      body.error_code === "over_email_send_rate_limit"
+        ? "O limite de e-mails do Louder foi atingido. Tente novamente mais tarde."
+        : "Muitas tentativas. Aguarde antes de tentar novamente.",
+    );
+    error.status = 429;
+    throw error;
+  }
   if (!response.ok) throw Error(failure);
   if (pin) {
     const result = await response.json();

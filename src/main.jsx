@@ -168,7 +168,7 @@ async function api(path, data) {
       : {},
   );
   let r = await res.json();
-  if (!res.ok) throw Error(r.error);
+  if (!res.ok) throw Error(r.error || "Falha ao acessar o Louder.");
   return r;
 }
 function toast(msg) {
@@ -2946,7 +2946,8 @@ function Login() {
             </button>
           ) : (
             <p className="authNote">
-              O acesso é por link ou código, sem senha.
+              O acesso é por link ou código, sem senha. Confira também a caixa
+              de spam.
             </p>
           )}
         </>
@@ -4574,6 +4575,43 @@ function Modal() {
     </dialog>
   );
 }
+function ConfirmAccess({ token }) {
+  const [err, showError] = state("");
+  return (
+    <div className="login authPanel">
+      <Logo />
+      <h2>Confirme seu e-mail</h2>
+      <p>
+        Digite o endereço que recebeu o link para concluir o acesso neste
+        navegador.
+      </p>
+      <Form
+        submit={async ({ email }) => {
+          try {
+            await api("login", { action: "link", email, token });
+            localStorage.removeItem("louder.pending");
+            location.replace("/app");
+          } catch {
+            showError("Confira o endereço. Se o link expirou, solicite outro.");
+          }
+        }}
+      >
+        <F
+          name="email"
+          type="email"
+          title="E-mail"
+          autoComplete="email"
+          placeholder="nome@exemplo.com"
+        />
+        <button className="primary">Continuar</button>
+      </Form>
+      {err && <p role="alert">{err}</p>}
+      <a className="authNote" href="/app">
+        Solicitar novo acesso
+      </a>
+    </div>
+  );
+}
 async function init() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const token = hash.get("access_token");
@@ -4583,8 +4621,11 @@ async function init() {
       const pending = JSON.parse(
         localStorage.getItem("louder.pending") || "null",
       );
-      if (!token || !pending?.email)
-        throw Error("Solicite um novo acesso neste navegador.");
+      if (token && !pending?.email) {
+        root.render(<ConfirmAccess token={token} />);
+        return;
+      }
+      if (!token) throw Error("Solicite um novo acesso neste navegador.");
       await api("login", {
         action: "link",
         email: pending.email,
@@ -4593,10 +4634,19 @@ async function init() {
         token,
       });
       localStorage.removeItem("louder.pending");
-      const next = new URL(pending.path || "/", location.origin);
-      if (next.origin === location.origin)
-        history.replaceState({}, "", next.pathname + next.search);
+      const next = new URL(pending.path || "/app", location.origin);
+      history.replaceState(
+        {},
+        "",
+        next.origin === location.origin && next.pathname.includes("/convite/")
+          ? next.pathname + next.search
+          : "/app",
+      );
     } catch {
+      if (token) {
+        root.render(<ConfirmAccess token={token} />);
+        return;
+      }
       setTimeout(
         () =>
           toast(

@@ -112,6 +112,16 @@ try {
   assert.equal((await post({ action: "demo" })).status(), 403);
   assert.equal((await post({ action: "switch" })).status(), 403);
   const orgs = new Set();
+  const other = await browser.newPage();
+  other.setDefaultTimeout(6000);
+  await other.goto(base + "/#access_token=verified-test&type=signup");
+  await other.locator("[name=email]").fill(email);
+  await other.getByRole("button", { name: "Continuar", exact: true }).click();
+  await other.locator("aside .office").waitFor();
+  assert.equal(other.url(), base + "/app");
+  assert.equal((await state()).guest, true);
+  await other.close();
+  console.log("OK • confirmação em outro navegador e isolamento da sessão");
   for (const [role, label] of [
     ["creator", "Criador"],
     ["artist", "Artista"],

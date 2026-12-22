@@ -331,7 +331,7 @@ app.use((err, req, res, next) => {
       error: "Serviço temporariamente indisponível. Tente novamente.",
     });
   }
-  res.status(400).json({ error: err.message });
+  res.status(err.status === 429 ? 429 : 400).json({ error: err.message });
 });
 let busy = false;
 if (!process.env.VERCEL)
