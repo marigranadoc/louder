@@ -104,6 +104,7 @@ export function available(o, c) {
     !o.artists.some((a) => a.id === c.artist && a.verified)
   )
     return false;
+  if (c.unlimited === true) return true;
   const used = o.items.filter(
     (i) =>
       i.cid === c.id &&
@@ -214,20 +215,25 @@ export function catalog(rows, s, team) {
       const entry = {
         verified: !!artist.verified,
         duration: c.duration,
-        remaining: Math.max(
-          0,
-          Math.min(
-            c.slots - new Set(held.map((i) => i.email)).size,
-            Math.floor(
-              (c.budget -
-                held.reduce(
-                  (n, i) => n + Math.max(i.cap, i.change?.terms?.cap || 0),
-                  0,
-                )) /
-                c.cap,
-            ),
-          ),
-        ),
+        unlimited: c.unlimited === true,
+        remaining:
+          c.unlimited === true
+            ? null
+            : Math.max(
+                0,
+                Math.min(
+                  c.slots - new Set(held.map((i) => i.email)).size,
+                  Math.floor(
+                    (c.budget -
+                      held.reduce(
+                        (n, i) =>
+                          n + Math.max(i.cap, i.change?.terms?.cap || 0),
+                        0,
+                      )) /
+                      c.cap,
+                  ),
+                ),
+              ),
         applicants: (o.applications || []).filter(
           (a) => a.cid === c.id && a.status === "Pendente",
         ).length,

@@ -58,8 +58,35 @@ async function run(width) {
         "Fixo + porcentagem",
         "Fixo por vídeo",
         "Fixo + CPM",
-      ])
-        await field("model").selectOption(mode);
+      ]) {
+        await dialog
+          .locator(".payModes")
+          .getByText(mode, { exact: true })
+          .click();
+        const fixed = mode.startsWith("Fixo"),
+          cpm = mode.includes("CPM"),
+          share = mode.toLowerCase().includes("porcentagem");
+        for (const [k, show] of Object.entries({
+          base: fixed,
+          rate: cpm,
+          free: cpm,
+          share,
+          attribution: share,
+          cap: cpm || share,
+        }))
+          assert.equal(await field(k).isVisible(), show, mode + " " + k);
+        assert.ok(
+          (await field(fixed ? "base" : cpm ? "rate" : "share").boundingBox())
+            .y <
+            (await dialog.locator(".composeActions").boundingBox()).y - 40,
+        );
+      }
+      await field("unlimited").check();
+      assert.equal(await field("slots").isVisible(), false);
+      assert.equal(await field("budget").isDisabled(), true);
+      await field("unlimited").uncheck();
+      assert.ok(await field("budget").isVisible());
+      await field("unlimited").check();
       await field("base").fill("155.50");
       await field("cap").fill("400");
       await field("rate").fill("9");
@@ -95,6 +122,7 @@ async function run(width) {
       assert.equal(await field("model").inputValue(), "Fixo + CPM");
       assert.equal(await field("base").inputValue(), "155.5");
       assert.equal(await field("rate").inputValue(), "9");
+      assert.ok(await field("unlimited").isChecked());
       assert.equal(await field("due").inputValue(), due);
       await dialog.locator(".uxWave i").first().waitFor();
       await jump(1);

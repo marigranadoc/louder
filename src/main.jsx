@@ -83,6 +83,7 @@ import {
 } from "lucide-react";
 import {
   day,
+  payLabel,
   cost,
   sum,
   post,
@@ -2942,8 +2943,11 @@ function Discovery({ scope }) {
                   )}
                   <small>
                     {x.verified ? "Artista verificado · " : ""}
-                    {x.remaining} {x.remaining === 1 ? "vaga" : "vagas"} ·{" "}
-                    {x.applicants}{" "}
+                    {x.unlimited
+                      ? "Sem limite de vagas"
+                      : x.remaining +
+                        (x.remaining === 1 ? " vaga" : " vagas")}{" "}
+                    · {x.applicants}{" "}
                     {x.applicants === 1 ? "candidatura" : "candidaturas"}
                   </small>
                   <small>
@@ -4180,9 +4184,9 @@ function Performance({ list }) {
 }
 function Budget({ c }) {
   let a = (c ? items(c) : I).filter(live),
-    total = T
-      ? sum(c ? [c] : C.filter((x) => x.state !== "Rascunho"), (x) => x.budget)
-      : sum(a, (x) => x.cap),
+    campaigns = c ? [c] : C.filter((x) => x.state !== "Rascunho"),
+    openBudget = T && campaigns.some((x) => x.unlimited),
+    total = T ? sum(campaigns, (x) => x.budget) : sum(a, (x) => x.cap),
     reserved = sum(a, (x) => Math.max(x.cap, x.change?.terms?.cap || 0)),
     paid = sum(a, (x) => x.amount || 0);
   return (
@@ -4214,17 +4218,31 @@ function Budget({ c }) {
           <ArrowUpRight />
         </button>
       </div>
-      <small>{T ? "Total em campanhas" : "Máximo previsto"}</small>
-      <div className="number">{money(total)}</div>
-      <div className="bar">
-        <span style={{ width: (100 * reserved) / (total || 1) + "%" }}>
-          <b style={{ width: (100 * paid) / (reserved || 1) + "%" }} />
-        </span>
-      </div>
+      <small>
+        {openBudget
+          ? "Total comprometido"
+          : T
+            ? "Total em campanhas"
+            : "Máximo previsto"}
+      </small>
+      <div className="number">{money(openBudget ? reserved : total)}</div>
+      {openBudget ? (
+        <small>
+          {c
+            ? "Sem teto de orçamento"
+            : "Inclui campanhas sem teto de orçamento"}
+        </small>
+      ) : (
+        <div className="bar">
+          <span style={{ width: (100 * reserved) / (total || 1) + "%" }}>
+            <b style={{ width: (100 * paid) / (reserved || 1) + "%" }} />
+          </span>
+        </div>
+      )}
       {[
         ["Apurado", paid],
         ["Reservado", reserved - paid],
-        ...(T ? [["Disponível", total - reserved]] : []),
+        ...(T && !openBudget ? [["Disponível", total - reserved]] : []),
       ].map(([t, v], j) => (
         <div className={"stat dot d" + j} key={t}>
           {t}
@@ -6445,17 +6463,6 @@ function Network({ invite }) {
     </>
   );
 }
-function payLabel(c) {
-  return c.share
-    ? c.base
-      ? "Fixo + porcentagem"
-      : "Porcentagem"
-    : c.rate
-      ? c.base
-        ? "Fixo + CPM"
-        : "Só CPM"
-      : "Fixo por vídeo";
-}
 function shareLabel(c) {
   return (
     (c.base ? money(c.base) + " + " : "") +
@@ -6619,6 +6626,8 @@ function Builder({ c: initial = {}, editing = false }) {
     [costs, quote] = state({}),
     [format, setFormat] = state(c.type || "Reel");
   const [percentSent, progress] = state(null);
+  const [unlimited, setUnlimited] = state(!!c.unlimited);
+  const prices = useRef({});
   const [mode, choose] = state(payLabel(c)),
     percent = mode.includes("porcentagem") || mode === "Porcentagem",
     cpm = mode.includes("CPM"),
@@ -6640,6 +6649,7 @@ function Builder({ c: initial = {}, editing = false }) {
   });
   effect(() => {
     if (draft) {
+      setUnlimited(draft.unlimited === "on");
       choose(draft.model || payLabel(c));
       setFormat(draft.type);
       setListed(draft.listed === "on");
@@ -6839,6 +6849,8 @@ function Builder({ c: initial = {}, editing = false }) {
           b[k] = +(b[k] ?? 0);
         for (const k of ["budget", "rate", "cap", "base"])
           b[k] = Math.round(100 * (b[k] ?? 0));
+        b.unlimited = unlimited;
+        if (unlimited) b.slots = b.budget = null;
         b.share = percent ? Math.round(100 * Number(b.share)) : 0;
         if (!fixed) b.base = 0;
         if (!cpm) {
@@ -6861,7 +6873,7 @@ function Builder({ c: initial = {}, editing = false }) {
             move(3);
             throw Error("Confirme a autorização de uso da música.");
           }
-          if (b.slots < occupied || b.budget < reserved) {
+          if (!unlimited && (b.slots < occupied || b.budget < reserved)) {
             move(2);
             throw Error(
               "Mantenha ao menos " +
@@ -6875,10 +6887,14 @@ function Builder({ c: initial = {}, editing = false }) {
             throw Error(
               "Confira o início, o prazo de entrega e a data de pagamento.",
             );
-          if (!b.slots || !b.cap || b.cap < b.base || b.cap > b.budget)
+          if (
+            !b.cap ||
+            b.cap < b.base ||
+            (!unlimited && (!b.slots || b.cap > b.budget))
+          )
             throw Error("Confira as vagas, o cachê e o orçamento disponível.");
           if (b.type === "UGC" && b.rate)
-            throw Error("Para UGC sem postagem, use apenas o cachê fixo.");
+            throw Error("Para UGC sem postagem, escolha um modelo sem CPM.");
           if (!/^https:\/\//.test(b.official))
             throw Error("Use um link oficial com HTTPS.");
           if (b.to <= b.from)
@@ -6949,7 +6965,11 @@ function Builder({ c: initial = {}, editing = false }) {
     }
   }
   const f = (name, title, type = "text", def, props = {}) => (
-    <F {...{ name, title, type }} value={c[name] ?? def} {...props} />
+    <F
+      {...{ name, title, type }}
+      {...props}
+      value={prices.current[name] ?? props.value ?? c[name] ?? def}
+    />
   );
   const num = (n, t, d) =>
     f(n, t, "number", d, {
@@ -6960,13 +6980,21 @@ function Builder({ c: initial = {}, editing = false }) {
             ? c[n] / 100
             : d,
       step: ".01",
+      min: 0.01,
+      disabled: n === "budget" && unlimited,
     });
   return (
     <form
       className="composer"
       ref={ref}
       noValidate
-      onInput={() => {
+      onInput={({ target }) => {
+        if (
+          ["base", "rate", "cap", "share", "free", "attribution"].includes(
+            target.name,
+          )
+        )
+          prices.current[target.name] = target.value;
         calculate();
         remember();
       }}
@@ -6989,7 +7017,7 @@ function Builder({ c: initial = {}, editing = false }) {
         else save(false, !!view);
       }}
     >
-      {editing && (
+      {editing && (step === 0 || view) && (
         <div className="revisionNotice">
           <b>
             {c.name} · {c.state}
@@ -7157,42 +7185,40 @@ function Builder({ c: initial = {}, editing = false }) {
             <Wallet size={19} />
             Cachê e prazos
           </h3>
-          <label>
-            Modelo de remuneração
-            <select
-              name="model"
-              value={mode}
-              onChange={(e) => choose(e.target.value)}
-            >
-              {[
-                "Fixo por vídeo",
-                "Fixo + CPM",
-                "Só CPM",
-                "Porcentagem",
-                "Fixo + porcentagem",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-          <small>
-            {
-              {
-                "Fixo por vídeo": "Exemplo · R$ 250 por vídeo aprovado.",
-                "Fixo + CPM":
-                  "Exemplo · R$ 250 garantidos + R$ 10 por mil visualizações elegíveis.",
-                "Só CPM":
-                  "Exemplo · 10 mil visualizações elegíveis a R$ 10 por mil rendem R$ 100.",
-                Porcentagem:
-                  "Exemplo · 10% sobre R$ 1.000 de receita atribuída rendem R$ 100.",
-                "Fixo + porcentagem":
-                  "Exemplo · R$ 250 + 10% de R$ 1.000 rendem R$ 350.",
-              }[mode]
-            }
-          </small>
-          <div className="pair">
-            {num("budget", "Orçamento total (R$)", 5000)}
-            {f("slots", "Vagas", "number", 10, { min: 1 })}
+          <input type="hidden" name="model" value={mode} />
+          <div
+            className="payModes"
+            role="group"
+            aria-label="Modelo de remuneração"
+          >
+            {[
+              "Fixo por vídeo",
+              "Fixo + CPM",
+              "Só CPM",
+              "Porcentagem",
+              "Fixo + porcentagem",
+            ].map((m) => (
+              <button
+                type="button"
+                key={m}
+                aria-pressed={mode === m}
+                disabled={format === "UGC" && m.includes("CPM")}
+                onClick={() => {
+                  choose(m);
+                  queueMicrotask(remember);
+                }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          {format === "UGC" && (
+            <small>
+              CPM exige postagem em Reel ou TikTok.{" "}
+              {cpm && "Selecione outro modelo para continuar."}
+            </small>
+          )}
+          <div className="pair payInputs">
             {fixed && (
               <React.Fragment key="base">
                 {num("base", "Fixo por vídeo (R$)", 250)}
@@ -7200,8 +7226,13 @@ function Builder({ c: initial = {}, editing = false }) {
             )}
             {cpm && (
               <React.Fragment key="rate">
-                {num("rate", "Por mil visualizações (R$)", 10)}
-                {f("free", "Visualizações iniciais sem bônus", "number", 0)}
+                {num("rate", "CPM (R$ por mil visualizações)", 10)}
+                {f(
+                  "free",
+                  "Visualizações sem remuneração por CPM",
+                  "number",
+                  0,
+                )}
               </React.Fragment>
             )}
             {percent && (
@@ -7245,21 +7276,49 @@ function Builder({ c: initial = {}, editing = false }) {
               </small>
             </>
           )}
+          <div className="payLimits">
+            <b>Limites da campanha</b>
+            <F
+              type="checkbox"
+              name="unlimited"
+              optional
+              title="Sem limite de orçamento e participantes"
+              checked={unlimited}
+              onChange={(e) => setUnlimited(e.target.checked)}
+            />
+            <div className="pair" hidden={unlimited}>
+              {num("budget", "Orçamento total (R$)", 5000)}
+              {f("slots", "Participantes", "number", 10, {
+                min: 1,
+                disabled: unlimited,
+              })}
+            </div>
+          </div>
           <div className="composeQuote">
             {occupied > 0 && (
               <small>
                 {occupied} vagas ocupadas · {money(reserved)} reservados
               </small>
             )}
-            {Math.max(0, costs.slots - occupied)}{" "}
-            {occupied ? "vagas restantes" : "vagas"} × {money(costs.cap)} ·
-            orçamento {money(costs.budget)}
-            <br />
-            Total máximo para todas as vagas <b>{money(costs.max || 0)}</b>
-            {costs.max > costs.budget && (
-              <small>
-                O orçamento pode acabar antes de preencher as vagas.
-              </small>
+            {unlimited ? (
+              <>
+                Você escolhe quem entra. Cada convite reserva{" "}
+                {cpm || percent ? "até " : ""}
+                <b>{money(costs.cap)}</b> por vídeo, sem teto de gasto total.
+              </>
+            ) : (
+              <>
+                {Math.max(0, costs.slots - occupied)}{" "}
+                {occupied ? "vagas restantes" : "vagas"} × {money(costs.cap)} ·
+                orçamento {money(costs.budget)}
+                <br />
+                Total máximo para todas as vagas <b>{money(costs.max || 0)}</b>
+                {costs.max > costs.budget && (
+                  <small>
+                    O orçamento pode acabar antes de preencher as vagas.
+                  </small>
+                )}
+              </>
             )}
           </div>
           <small>Horários de Brasília</small>
@@ -7335,9 +7394,13 @@ function Builder({ c: initial = {}, editing = false }) {
             {art(view)?.name} · {view.name}
           </h2>
           <p>
-            {view.slots} vagas · <Brand name={view.type} />
+            {view.unlimited ? "Sem limite de vagas" : view.slots + " vagas"} ·{" "}
+            <Brand name={view.type} />
             {view.type} · {view.rate || view.share ? "Até " : ""}
-            {money(view.cap)} por criador · Orçamento de {money(view.budget)}
+            {money(view.cap)} por vídeo ·{" "}
+            {view.unlimited
+              ? "Sem teto de orçamento"
+              : "Orçamento de " + money(view.budget)}
           </p>
           <p>
             {payLabel(view)} · Trecho de {view.from}s a {view.to}s<br />
@@ -7364,7 +7427,9 @@ function Builder({ c: initial = {}, editing = false }) {
               {view.name} · <Brand name={view.type} />
               {view.type}
               <small>
-                {art(view)?.name} · {view.slots} vagas · até {date(view.due)}
+                {art(view)?.name} ·{" "}
+                {view.unlimited ? "Sem limite de vagas" : view.slots + " vagas"}{" "}
+                · até {date(view.due)}
               </small>
             </span>
             <b>

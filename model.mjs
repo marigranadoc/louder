@@ -46,6 +46,7 @@ export function verify(ok, msg = "Acesso indisponível") {
   if (!ok) throw Error(msg);
 }
 export function reserve(c, list, n) {
+  if (c.unlimited === true) return;
   let active = list.filter((i) => i.cid === c.id && live(i)),
     total = sum(active, (i) => i.cap) + n * c.cap;
   verify(
@@ -78,4 +79,15 @@ export function link(raw, type) {
   return (
     "https://www." + h + (reel ? "/reel/" + id[1] + "/" : p.replace(/\/$/, ""))
   );
+}
+export function payLabel(c) {
+  return c.share
+    ? c.base
+      ? "Fixo + porcentagem"
+      : "Porcentagem"
+    : c.rate
+      ? c.base
+        ? "Fixo + CPM"
+        : "Só CPM"
+      : "Fixo por vídeo";
 }

@@ -1161,3 +1161,50 @@ body {
     padding-inline: 9px;
   }
 }
+
+#root .payModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#root .payModes button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid #e4e2df;
+  background: white;
+  color: #393632;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+#root .payModes button[aria-pressed="true"] {
+  border-color: #f85f07;
+  color: #a23b00;
+  background: #fff3ea;
+}
+#root .payModes button:disabled {
+  opacity: 0.5;
+}
+#root .payLimits {
+  display: grid;
+  border-top: 1px solid #ebe8e5;
+  padding-top: 14px;
+  gap: 12px;
+}
+#root .payLimits [hidden] {
+  display: none !important;
+}
+#root .payInputs label:only-child {
+  grid-column: 1/-1;
+}
+@media (max-width: 540px) {
+  #root .payModes button {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  #root .payInputs,
+  #root .payLimits .pair {
+    gap: 10px;
+  }
+}

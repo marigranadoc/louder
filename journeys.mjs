@@ -154,7 +154,7 @@ async function test(width) {
       "Fixo + porcentagem",
       "Fixo por vídeo",
     ]) {
-      await field("model").selectOption({ label: m });
+      await p.locator(".payModes").getByText(m, { exact: true }).click();
       await wait(".composeQuote");
       assert.ok(!(await loc(".composeQuote").innerText()).includes("NaN"));
     }

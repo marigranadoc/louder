@@ -25,6 +25,7 @@ try {
   o.items = [];
   o.contacts = [];
   o.campaigns[0].listed = true;
+  Object.assign(o.campaigns[0], { unlimited: true, budget: null, slots: null });
   o.campaigns[0].audio = "/api/file/audio";
   o.campaigns[0].cover = null;
   db.prepare("insert into org values(?,?)").run("office", JSON.stringify(o));
@@ -172,6 +173,8 @@ try {
   assert.ok(!JSON.stringify(directory).includes("music@example.test"));
   let market = await request("home", "market");
   assert.equal(market.songs.length, 1);
+  assert.equal(market.songs[0].unlimited, true);
+  assert.equal(market.songs[0].remaining, null);
   assert.ok(!("budget" in market.songs[0]));
   assert.equal(await request("home", market.songs[0].audio.slice(5)), "test");
   const apply = { action: "apply", org: "office", cid: "c0", pitch: "Cover" };

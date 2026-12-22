@@ -1,6 +1,7 @@
 import { updatePortfolio } from "./portfolio.mjs";
 import { creatorInfo, styles, social, signupSocial } from "./market.mjs";
 import {
+  payLabel,
   day,
   cost,
   verify as check,
@@ -31,6 +32,7 @@ const str = (v) => {
   return v.trim();
 };
 function validateBudget(c, items) {
+  if (c.unlimited === true) return;
   const liveItems = items.filter((i) => i.cid === c.id && live(i));
   const count = new Set(liveItems.map((i) => i.email)).size;
   check(
@@ -49,7 +51,7 @@ function validateBudget(c, items) {
 }
 // In particular, freeze missing fields on legacy offers before replacing media.
 function freezeTerms(c, items) {
-  const { budget, slots, owner, revision, ...original } = c;
+  const { budget, slots, unlimited, owner, revision, ...original } = c;
   for (const item of items.filter((i) => i.cid === c.id)) {
     const key = item.state === "Aceito" ? "agreement" : "offer";
     const saved = item[key] || item.offer;
@@ -94,7 +96,7 @@ function freezeTerms(c, items) {
   }
 }
 function termsFor(c, offer = {}) {
-  let { budget, slots, owner, ...terms } = c;
+  let { budget, slots, unlimited, owner, ...terms } = c;
   if (offer.type) terms.type = str(offer.type);
   check(["Reel", "TikTok", "UGC"].includes(terms.type));
   if (offer.official) terms.official = link(offer.official);
@@ -296,12 +298,14 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     for (const key of ["rounds", "tolerance"]) next[key] = int(b[key]);
     next.duration = b.duration == null ? null : int(b.duration, 1);
     check(next.duration <= 3600, "A duração máxima é de 3.600 segundos.");
-    next.slots = int(b.slots, 1);
-    next.budget = int(b.budget, 1);
-    check(
-      next.budget >= c.cap,
-      "O orçamento precisa cobrir o cachê de ao menos uma entrega.",
-    );
+    if (!c.unlimited) {
+      next.slots = int(b.slots, 1);
+      next.budget = int(b.budget, 1);
+      check(
+        next.budget >= c.cap,
+        "O orçamento precisa cobrir o cachê de ao menos uma entrega.",
+      );
+    }
     validateBudget(next, o.items);
     freezeTerms(c, o.items);
     Object.assign(c, next);
@@ -806,15 +810,21 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       "pay",
       "from",
       "to",
-      "budget",
       "base",
       "cap",
       "free",
       "rate",
-      "slots",
     ])
       v[k] = int(b[k] || 0);
+    v.unlimited = b.unlimited === true;
+    v.budget = v.unlimited ? null : int(b.budget ?? 0);
+    v.slots = v.unlimited ? null : int(b.slots ?? 0);
     v.share = int(b.share || 0);
+    check(
+      b.model == null || b.model === payLabel(v),
+      "Confira o modelo de cachê e seus valores.",
+    );
+    check(!v.rate || v.cap > v.base, "O teto deve superar o valor fixo.");
     v.attribution = v.share ? str(b.attribution) : "";
     check(
       v.share <= 10000 && (!v.share || (!v.rate && v.cap > v.base)),
@@ -865,10 +875,9 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
         "Confira as datas.",
       );
       check(
-        v.slots &&
+        (v.unlimited || (v.slots && v.budget >= v.cap)) &&
           v.cap >= v.base &&
           v.cap &&
-          v.budget >= v.cap &&
           (v.share || v.rate || v.cap === v.base) &&
           (!v.rate || post(v)),
         "Confira vagas, orçamento e teto.",
@@ -877,7 +886,6 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     if (editing) {
       v.state = c.state;
       v.revision = b.revision + 1;
-      check(!v.rate || v.cap > v.base, "O teto deve superar o valor fixo.");
       validateBudget(v, o.items);
       freezeTerms(c, o.items);
     }

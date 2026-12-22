@@ -126,9 +126,27 @@ test("Edição completa isola arquivos, valores, prazos e termos por parceria", 
     assert.ok((await edit({ revision: 1 })).error);
     await user();
   }
+  const unbounded = { unlimited: true, slots: null, budget: null, revision: 1 };
+  assert.ok((await edit({ ...unbounded, model: "Só CPM" })).error);
+  assert.ok((await edit({ ...unbounded, cap: 0 })).error);
+  assert.ok((await edit(unbounded)).ok);
+  const campaign = (await api("state")).campaigns[0];
+  assert.equal(campaign.slots, null);
+  assert.equal(campaign.budget, null);
+  assert.equal(campaign.unlimited, true);
+  assert.ok((await action("invite", { id, ids: ["p4"] })).ok);
+  assert.ok((await edit({ revision: 2, unlimited: false, slots: 3 })).error);
+  assert.ok(
+    (await edit({ revision: 2, unlimited: false, budget: 35000 })).error,
+  );
+  assert.ok(
+    (await edit({ revision: 2, unlimited: false, slots: 20, budget: 1000000 }))
+      .ok,
+  );
+  assert.equal((await api("state")).campaigns[0].unlimited, false);
   assert.ok((await action("phase", { id, phase: "Pausada" })).ok);
   assert.ok(
-    (await edit({ revision: 2, rate: 0, share: 1000, attribution: "Cupom" }))
+    (await edit({ revision: 4, rate: 0, share: 1000, attribution: "Cupom" }))
       .ok,
   );
   const final = (await api("state")).campaigns[0];
