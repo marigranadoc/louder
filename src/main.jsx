@@ -61,6 +61,9 @@ import "./style.css";
 import "./system.css";
 import "./flare.css";
 import "./spaces.css";
+import "./polish.css";
+import { Dock, Stream, CoverButton } from "./Listen.jsx";
+import { Photo, Brand, Drop, Skeleton, Calendar } from "./Polish.jsx";
 import {
   LayoutGrid,
   List as RowsIcon,
@@ -489,41 +492,6 @@ async function signupPhoto(file) {
     data.append(k, v);
   await api("portfolio-media", data);
 }
-function StartPhoto() {
-  const [src, set] = state("");
-  effect(
-    () => () => {
-      if (src) URL.revokeObjectURL(src);
-    },
-    [src],
-  );
-  return (
-    <label className="uxPhoto">
-      {src && <img src={src} alt="Prévia da foto" />}Foto opcional · JPG, PNG ou
-      WebP até 3 MB
-      <input
-        type="file"
-        name="picture"
-        accept="image/png,image/jpeg,image/webp"
-        onChange={(e) => {
-          const f = e.target.files[0];
-          if (
-            f &&
-            (f.size > chunkSize || !/^image\/(png|jpeg|webp)$/.test(f.type))
-          ) {
-            e.target.value = "";
-            set("");
-            e.target.setCustomValidity("Escolha JPG, PNG ou WebP até 3 MB.");
-            e.target.reportValidity();
-            e.target.setCustomValidity("");
-            return;
-          }
-          set(f ? URL.createObjectURL(f) : "");
-        }}
-      />
-    </label>
-  );
-}
 const pendingApps = (id) =>
   (D.applications || []).filter(
     (cid) => C.some((c) => c.id === cid) && (!id || id === cid),
@@ -670,7 +638,8 @@ function Partners() {
               <span>
                 {camp(i).name}
                 <small>
-                  {art(camp(i))?.name} · {i.type} · {date(i.due)}
+                  {art(camp(i))?.name} · <Brand name={i.type} />
+                  {i.type} · {date(i.due)}
                 </small>
               </span>
               <b>{status(i)}</b>
@@ -886,7 +855,8 @@ function Alerts({ panel = false, skip }) {
               <span>
                 {s.name}
                 <small>
-                  {s.artistName} · {s.type} · até {date(s.due)}
+                  {s.artistName} · <Brand name={s.type} />
+                  {s.type} · até {date(s.due)}
                 </small>
               </span>
               <b>
@@ -995,7 +965,8 @@ function Sidebar() {
       <div className="railTop">
         <button
           className="office"
-          title="Minha conta"
+          title={name}
+          aria-label="Minha conta"
           onClick={() => show("Conta")}
         >
           {D.profile?.photo ? (
@@ -1005,7 +976,9 @@ function Sidebar() {
           )}
           <div className="grow">
             <b>{name}</b>
-            <small>{D.solo ? "Artista solo" : D.profile?.name || D.user}</small>
+            <small>
+              {D.solo ? "Artista solo" : T ? D.user : "Criador UGC"}
+            </small>
           </div>
           <ChevronDown size={13} />
         </button>
@@ -1160,6 +1133,13 @@ function Top() {
         onClick={() => show("Notificações")}
       >
         <Bell size={17} />
+      </button>
+      <button
+        className="headerHelp"
+        aria-label="Abrir ajuda"
+        onClick={() => show("Ajuda")}
+      >
+        <CircleHelp size={19} />
       </button>
       <button className="rank" onClick={() => go("/entregas")}>
         <span>
@@ -1544,11 +1524,18 @@ function ProfilePic({ p, size }) {
   );
 }
 function FilePicker({ photo = false }) {
+  const [clip, previewClip] = state("");
+  effect(
+    () => () => {
+      if (clip) URL.revokeObjectURL(clip);
+    },
+    [clip],
+  );
   const [progress, set] = state(null),
     ref = useRef();
   async function pick(e) {
-    const f = e.target.files[0];
-    e.target.value = "";
+    const f = photo ? e : e.target.files[0];
+    if (!photo) e.target.value = "";
     if (!f) return;
     if (!f.size || f.size > (photo ? chunkSize : maxVideo))
       return toast(
@@ -1560,6 +1547,7 @@ function FilePicker({ photo = false }) {
       !(photo ? /^image\/(jpeg|webp|png)$/ : /^video\/(mp4|webm)$/).test(f.type)
     )
       return toast("Formato não suportado.");
+    if (!photo) previewClip(URL.createObjectURL(f));
     set(0);
     try {
       let token = "",
@@ -1593,34 +1581,31 @@ function FilePicker({ photo = false }) {
       toast(e.message);
     } finally {
       set(null);
+      previewClip("");
     }
   }
+  if (photo)
+    return <Photo send={pick} busy={progress} exists={D.profile?.photo} />;
   return (
     <>
+      {clip && <video className="sendingClip" muted playsInline src={clip} />}
+      {progress !== null && <progress max="100" value={progress} />}
       <input
         hidden
         type="file"
-        aria-label={photo ? "Arquivo da foto" : "Arquivo do vídeo"}
+        aria-label="Arquivo do vídeo"
         ref={ref}
         onChange={pick}
-        accept={
-          photo ? "image/jpeg,image/png,image/webp" : "video/mp4,video/webm"
-        }
+        accept="video/mp4,video/webm"
       />
       <button
         type="button"
-        className={photo ? "outline" : "primary"}
+        className="primary"
         disabled={progress !== null}
         onClick={() => ref.current.click()}
       >
-        {photo ? <UserRound size={16} /> : <Plus size={16} />}
-        {progress !== null
-          ? progress + "%"
-          : photo
-            ? D.profile?.photo
-              ? "Trocar foto"
-              : "Adicionar foto"
-            : "Adicionar vídeo"}
+        <Plus size={16} />
+        {progress !== null ? progress + "%" : "Adicionar vídeo"}
       </button>
     </>
   );
@@ -1730,7 +1715,8 @@ function ResultRow({ x, edit = false }) {
       <div>
         <b>{x.title}</b>
         <small>
-          {x.artist} · {x.type} · {date(x.at)}
+          {x.artist} · <Brand name={x.type} />
+          {x.type} · {date(x.at)}
         </small>
       </div>
       <div>
@@ -1830,6 +1816,7 @@ function CreatorPortfolio() {
       .then(set)
       .catch(() => fail(true));
   }, []);
+  if (!rows && !error) return <Skeleton />;
   if (!rows)
     return (
       <p role="status">
@@ -1967,7 +1954,7 @@ function CreatorPortfolio() {
           <div className="pair">
             <label>
               De
-              <input
+              <Calendar
                 type="date"
                 value={since}
                 max={until}
@@ -1976,7 +1963,7 @@ function CreatorPortfolio() {
             </label>
             <label>
               Até
-              <input
+              <Calendar
                 type="date"
                 min={since}
                 value={until}
@@ -2108,8 +2095,7 @@ function Showcase() {
           <label>
             JPG, PNG, WebP, MP4 ou WebM · até 4 MB. Ao retirar ou trocar, o
             arquivo anterior permanece armazenado sem acesso pelo perfil.
-            <input
-              type="file"
+            <Drop
               accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
               disabled={busy}
               onChange={(e) => {
@@ -2142,6 +2128,18 @@ function Portrait({ p, full = false }) {
         src={p.media.src + "#t=0.1"}
         playsInline
         preload="metadata"
+        onMouseEnter={(e) => {
+          if (
+            !full &&
+            matchMedia(
+              "(hover:hover) and (prefers-reduced-motion:no-preference)",
+            ).matches
+          )
+            e.currentTarget.play().catch(() => {});
+        }}
+        onMouseLeave={(e) => {
+          if (!full) e.currentTarget.pause();
+        }}
         muted={!full}
         controls={full}
         autoPlay={full}
@@ -2202,7 +2200,8 @@ function PersonDialog({ p, close, choices, send }) {
             <X size={18} />
           </button>
           <small>
-            {p.mode} · {p.network}
+            {p.mode} · <Brand name={p.network} />
+            {p.network}
           </small>
           {p.photo && <Avatar p={p} size={54} />}
           <h2>{p.name}</h2>
@@ -2396,7 +2395,11 @@ function CreatorGrid({
         </button>
       </div>
       <details className="uxFilters">
-        <summary>Mais filtros · formato, cidade, cachê e desempenho</summary>
+        <summary>
+          <SlidersHorizontal size={15} /> Mais filtros ·{" "}
+          {Object.values(filters).filter(Boolean).length ||
+            "formato, cidade, cachê e desempenho"}
+        </summary>
         <div>
           <select aria-label="Tipo de conteúdo" {...param("format")}>
             <option value="">Todos os formatos</option>
@@ -2489,7 +2492,10 @@ function CreatorGrid({
                   <ArrowUpRight size={15} />
                 </b>
                 <span>
-                  <span>{p.network}</span>
+                  <span>
+                    <Brand name={p.network} />
+                    {p.network}
+                  </span>
                   <span aria-label={p.views + " visualizações"}>
                     <Eye size={14} />
                     {p.count ? viewNumber(p.views) : "Novo na Louder"}
@@ -2497,6 +2503,7 @@ function CreatorGrid({
                 </span>
                 {p.count > 0 && (
                   <small>
+                    <ChartNoAxesCombined size={13} />{" "}
                     {viewNumber(p.views / p.count)} em média · {p.completed}{" "}
                     aprovados
                     {p.views > 0
@@ -2593,7 +2600,8 @@ function ProfileLinks({ p }) {
     <div className="marketLinks">
       {Object.entries(p.social || {}).map(([n, url]) => (
         <a key={n} target="_blank" rel="noreferrer" href={url}>
-          {n} ↗
+          <Brand name={n} />
+          {n} <ExternalLink size={13} />
         </a>
       ))}
       {/^https:\/\//i.test(p.portfolio || "") && (
@@ -2668,7 +2676,7 @@ function Discovery({ scope }) {
       toast(e.message);
     }
   }
-  if (!data) return <p>{error || "Buscando na Louder…"}</p>;
+  if (!data) return error ? <p>{error}</p> : <Skeleton />;
   const { history, creators, songs, choices } = data,
     applications = data.applications.filter(
       (a) => C.some((c) => c.id === a.cid) && (!scope || scope === a.cid),
@@ -2716,7 +2724,8 @@ function Discovery({ scope }) {
           <div>
             <h2>{p.name}</h2>
             <small>
-              {p.handle} · {p.network}
+              {p.handle} · <Brand name={p.network} />
+              {p.network}
             </small>
           </div>
         </div>
@@ -2893,13 +2902,20 @@ function Discovery({ scope }) {
               T ? (
                 person(x, x)
               ) : (
-                <section key={x.id} className="discoverCard">
-                  <div className="line">
-                    <Cover c={x} />
+                <section
+                  key={x.id}
+                  className="discoverCard"
+                  data-expanded={expanded === x.id}
+                >
+                  <div className="line songHead">
+                    <CoverButton c={x}>
+                      <Cover c={x} />
+                    </CoverButton>
                     <div>
                       <h2>{x.name}</h2>
                       <small>
-                        {x.artistName} · {x.type}
+                        {x.artistName} · <Brand name={x.type} />
+                        {x.type}
                       </small>
                     </div>
                   </div>
@@ -2908,7 +2924,8 @@ function Discovery({ scope }) {
                       <span key={g}>{g}</span>
                     ))}
                   </div>
-                  <div>
+                  <Player c={x} mini />
+                  <div className="payLine">
                     <strong>
                       {x.rate || x.share ? "Até " : ""}
                       {money(x.cap)}
@@ -2954,7 +2971,6 @@ function Discovery({ scope }) {
                       {marked.includes(x.id) ? "Salva" : "Salvar"}
                     </button>
                   </div>
-                  <Player c={x} mini />
                   <ProfileLinks p={x} />
                   {expanded === x.id ? (
                     <>
@@ -2964,6 +2980,15 @@ function Discovery({ scope }) {
                           demo.
                         </small>
                       )}
+                      <div className="albumBrief">
+                        <Backdrop c={x} />
+                        <Cover c={x} />
+                        <div>
+                          <b>{x.name}</b>
+                          <br />
+                          {x.artistName}
+                        </div>
+                      </div>
                       <Terms c={x} />
                       {!x.applied && (
                         <Form
@@ -3137,6 +3162,7 @@ function CreatorDesk({ invites = false }) {
           <small>
             <AudioLines size={18} />{" "}
             {active(pick) ? status(pick).toUpperCase() : "NOVO CONVITE"} ·{" "}
+            <Brand name={pick.type} />
             {pick.type}
           </small>
           <h2>{camp(pick).name}</h2>
@@ -3210,7 +3236,8 @@ function CreatorDesk({ invites = false }) {
             <span>
               <b>{camp(i).name}</b>
               <small>
-                {art(camp(i))?.name} · {i.type} · {date(i.due)}
+                {art(camp(i))?.name} · <Brand name={i.type} />
+                {i.type} · {date(i.due)}
               </small>
             </span>
             <strong>{status(i)}</strong>
@@ -3478,14 +3505,6 @@ function App() {
                 </button>
               </div>
             )}
-            <button
-              className="support"
-              style={page === "mensagens" ? { display: "none" } : undefined}
-              aria-label="Abrir ajuda"
-              onClick={() => show("Ajuda")}
-            >
-              <MessageCircleMore size={24} />
-            </button>
             <article
               key={
                 location.pathname + (page === "explorar" ? location.search : "")
@@ -3558,6 +3577,7 @@ function App() {
               )}
             </article>
           </main>
+          <Dock Cover={Cover} key={D.org} />
           <footer>
             {[
               nav[0],
@@ -4838,7 +4858,8 @@ function List({ kind, list, embedded }) {
               <div className="grow">
                 <b>{i.handle}</b>
                 <small>
-                  {camp(i).name} · {i.type}
+                  {camp(i).name} · <Brand name={i.type} />
+                  {i.type}
                 </small>
               </div>
               <div>
@@ -4888,178 +4909,24 @@ function List({ kind, list, embedded }) {
     </>
   );
 }
-function Player({ c, i, mini = false, onReady = () => {} }) {
-  let ref = useRef(),
-    [mode, set] = state("Carregando"),
-    [pos, seek] = state(c.from),
-    [wave, peaks] = state([]);
-  effect(() => {
-    let abort = new AbortController();
-    async function drawAudio() {
-      const context = new OfflineAudioContext(1, 1, 8000);
-      const result = await fetch(c.audio, { signal: abort.signal });
-      if (!result.ok) return;
-      const buffer = await context.decodeAudioData(await result.arrayBuffer());
-      const samples = buffer
-        .getChannelData(0)
-        .subarray(c.from * buffer.sampleRate, c.to * buffer.sampleRate);
-      let rms = Array.from({ length: 75 }, (_, j) => {
-        let power = 0,
-          a = Math.floor((samples.length * j) / 75),
-          b = Math.floor((samples.length * (j + 1)) / 75);
-        for (let n = a; n < b; n++) power += samples[n] * samples[n];
-        return Math.sqrt(power / Math.max(b - a, 1));
-      });
-      const max = Math.max(...rms, 0.001);
-      if (!abort.signal.aborted) peaks(rms.map((n) => 3 + (30 * n) / max));
-    }
-    drawAudio().catch(() => {});
-    return () => abort.abort();
-  }, [c.audio, c.from, c.to]);
-  effect(() => {
-    if (mode !== "Tocando") return;
-    let raf;
-    function tick() {
-      const a = ref.current;
-      if (!a || a.paused) return;
-      if (a.currentTime >= c.to) {
-        a.pause();
-        a.currentTime = c.from;
-        seek(c.from);
-        return;
-      }
-      seek(a.currentTime);
-      raf = requestAnimationFrame(tick);
-    }
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [mode, c.to, c.from]);
+function Player({ c, i, mini = false, onReady, preview = false }) {
   effect(() => {
     if (i) event("Abertura", i);
-    const node = ref.current;
-    return () => node?.pause();
-  }, []);
-  let name =
-    mode === "Tocando"
-      ? "Pausar"
-      : mode === "Erro"
-        ? "Tentar novamente"
-        : mode === "Carregando"
-          ? mode
-          : "Ouvir " + (c.to - c.from) + " s";
+  }, [i?.id]);
   return (
-    <div className={"player" + (mini ? " compactPlayer" : "")}>
-      <audio
-        ref={ref}
-        src={c.audio}
-        preload="metadata"
-        onPlay={(e) =>
-          document.querySelectorAll("audio").forEach((a) => {
-            if (a !== e.target) a.pause();
-          })
-        }
-        onLoadedMetadata={(e) => {
-          if (!Number.isFinite(e.target.duration) || e.target.duration < c.to) {
-            set("Erro");
-            return;
-          }
-          set("Pronto");
-          onReady(true);
-        }}
-        onError={() => {
-          set("Erro");
-          onReady(false);
-          if (i) event("Falha", i);
-        }}
-        onTimeUpdate={(e) => {
-          let a = e.target;
-          if (a.currentTime >= c.to) {
-            a.pause();
-            a.currentTime = c.from;
-          }
-          seek(a.currentTime);
-        }}
-        onPause={() =>
-          set((current) => (current === "Erro" ? current : "Pronto"))
-        }
-      />
-      <button
-        disabled={mode === "Carregando"}
-        aria-label={name + " " + c.name}
-        onClick={async () => {
-          let a = ref.current;
-          if (mode === "Erro") {
-            set("Carregando");
-            a.load();
-            return;
-          }
-          if (!a.paused) return a.pause();
-          a.currentTime = Math.max(c.from, pos);
-          try {
-            await a.play();
-            set("Tocando");
-            if (i) event("Ouvir", i);
-          } catch {
-            set("Erro");
-            onReady(false);
-          }
-        }}
-      >
-        {mode === "Tocando" ? (
-          <Pause />
-        ) : (
-          mode !== "Carregando" && <Play fill="currentColor" />
-        )}
-        {mini && mode === "Carregando" ? (
-          <span className="loader" />
-        ) : (
-          (!mini || mode === "Erro") && name
-        )}
-      </button>
-      <div className="soundTrack">
-        <svg viewBox="0 0 300 36" preserveAspectRatio="none" aria-hidden="true">
-          {Array.from({ length: 75 }, (_, j) => {
-            let h = wave[j] || 4;
-            return (
-              <rect
-                key={j}
-                x={j * 4}
-                y={18 - h / 2}
-                width="2.4"
-                height={h}
-                rx="1.2"
-                opacity={j / 75 <= (pos - c.from) / (c.to - c.from) ? 1 : 0.54}
-              />
-            );
-          })}
-        </svg>
-        <input
-          type="range"
-          min={c.from}
-          max={c.to}
-          step=".1"
-          aria-label="Posição do áudio"
-          value={pos}
-          onChange={(e) => {
-            seek(+e.target.value);
-            ref.current.currentTime = +e.target.value;
-          }}
-        />
-      </div>
-      <small>
-        {mini ? (
-          new Date(Math.ceil(Math.max(0, c.to - Math.max(c.from, pos))) * 1000)
-            .toISOString()
-            .slice(14, 19)
-        ) : (
-          <>
-            {[Math.max(c.from, Math.floor(pos)), c.to]
-              .map((t) => new Date(t * 1000).toISOString().slice(14, 19))
-              .join(" – ")}
-          </>
-        )}
-      </small>
-    </div>
+    <Stream
+      c={c}
+      mini={mini}
+      artist={c.artistName || art(c)?.name}
+      preview={preview}
+      report={() => {
+        if (i) event("Ouvir", i);
+      }}
+      onReady={(ok) => {
+        onReady?.(ok);
+        if (!ok && i) event("Falha", i);
+      }}
+    />
   );
 }
 function Terms({ c }) {
@@ -5172,7 +5039,7 @@ function Work({ i, compact }) {
           </div>
         </div>
         <p>
-          1{" "}
+          <Brand name={i.type} />1{" "}
           {i.type === "UGC"
             ? "vídeo UGC para enviar ao artista"
             : i.type === "Reel"
@@ -5325,7 +5192,8 @@ function Item({ i }) {
         {i.handle} · {status(i)}
       </h2>
       <small>
-        {c.name} · {i.type} · {time(i.due)} (Brasília)
+        {c.name} · <Brand name={i.type} />
+        {i.type} · {time(i.due)} (Brasília)
       </small>
       {T && (
         <details>
@@ -5822,10 +5690,28 @@ function Item({ i }) {
     </div>
   );
 }
-async function upload(file) {
+async function upload(file, progress) {
   let form = new FormData();
   form.append("file", file);
-  return (await api("file", form)).url;
+  if (!progress || demoRole) return (await api("file", form)).url;
+  return new Promise((resolve, reject) => {
+    const req = new XMLHttpRequest();
+    req.open("POST", "/api/file");
+    req.setRequestHeader("X-Louder", "1");
+    req.responseType = "json";
+    req.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress(Math.round((e.loaded / e.total) * 100));
+    };
+    req.onload = () =>
+      req.status === 200 && req.response?.url
+        ? resolve(req.response.url)
+        : reject(
+            Error(req.response?.error || "Não foi possível enviar o arquivo."),
+          );
+    req.onerror = () =>
+      reject(Error("Conexão interrompida. Tente enviar novamente."));
+    req.send(form);
+  }).finally(() => progress(null));
 }
 function Form({ children, submit }) {
   let [busy, set] = state(false);
@@ -5850,9 +5736,24 @@ function Form({ children, submit }) {
 }
 function F({ title, name, type = "text", value, optional, options, ...props }) {
   let p = { name, required: !optional, defaultValue: value, ...props };
+  if (type === "date" || type === "datetime-local")
+    return (
+      <div className="calLabel">
+        {title}
+        <Calendar type={type} {...p} aria-label={title} />
+      </div>
+    );
   return (
     <label className={type === "checkbox" ? "check" : ""}>
-      {type !== "checkbox" && title}
+      {type !== "checkbox" &&
+        (Object.hasOwn(networks, name) ? (
+          <span>
+            <Brand name={name} />
+            {title}
+          </span>
+        ) : (
+          title
+        ))}
       {options ? (
         <select {...p}>
           {options.map((v) =>
@@ -5865,6 +5766,8 @@ function F({ title, name, type = "text", value, optional, options, ...props }) {
             ),
           )}
         </select>
+      ) : type === "file" ? (
+        <Drop {...p} />
       ) : type === "textarea" ? (
         <textarea {...p} />
       ) : (
@@ -5879,7 +5782,7 @@ function IdentityFields({ kind, business, trial = false }) {
   return (
     <>
       <F name="user" title="Seu nome" />
-      <StartPhoto />
+      <Photo start />
       {!creator && (
         <F
           name="name"
@@ -6180,7 +6083,8 @@ function Login() {
         <>
           <h1>{p.name}</h1>
           <p>
-            {p.artist} · {p.office} · 1 {p.type}
+            {p.artist} · {p.office} · 1 <Brand name={p.type} />
+            {p.type}
           </p>
           <p>
             {date(p.start)} – {time(p.due)} · Brasília
@@ -6349,7 +6253,8 @@ function Network({ invite }) {
         >
           {C.filter(open).map((x) => (
             <option key={x.id} value={x.id}>
-              {x.name} · {x.type}
+              {x.name} · <Brand name={x.type} />
+              {x.type}
             </option>
           ))}
         </select>
@@ -6491,7 +6396,8 @@ function Network({ invite }) {
             <div className="grow">
               <b>{p.name}</b>
               <small>
-                {p.handle} · {p.type}
+                {p.handle} · <Brand name={p.type} />
+                {p.type}
               </small>
             </div>
             {!invite && (
@@ -6543,6 +6449,7 @@ function shareLabel(c) {
 function WaveEditor({ src, field, save }) {
   const [bars, set] = state([]),
     [range, change] = state([0, 12]),
+    [playing, playingNow] = state(false),
     [length, size] = state(0),
     a = useRef();
   const read = () =>
@@ -6585,7 +6492,9 @@ function WaveEditor({ src, field, save }) {
   return (
     <div className="uxWave">
       <audio
-        controls
+        controls={!length}
+        onPlay={() => playingNow(true)}
+        onPause={() => playingNow(false)}
         src={src}
         ref={a}
         onTimeUpdate={(e) => {
@@ -6594,7 +6503,18 @@ function WaveEditor({ src, field, save }) {
       />
       {length > 0 && (
         <>
-          <div aria-hidden="true">
+          <div
+            aria-hidden="true"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              const v = Math.round((length * (e.clientX - r.left)) / r.width);
+              const n = Math.max(0, Math.min(length - (end - start), v));
+              field("from").value = n;
+              field("to").value = n + (end - start);
+              read();
+              save();
+            }}
+          >
             {bars.map((x, i) => (
               <i
                 key={i}
@@ -6608,6 +6528,9 @@ function WaveEditor({ src, field, save }) {
               />
             ))}
           </div>
+          <small>
+            Toque na onda para mover o trecho ou ajuste os limites abaixo.
+          </small>
           {["from", "to"].map((k, i) => (
             <label key={k}>
               {i ? "Fim" : "Início"} · {range[i]} s
@@ -6628,11 +6551,13 @@ function WaveEditor({ src, field, save }) {
             className="outline"
             type="button"
             onClick={() => {
+              if (playing) return a.current.pause();
               a.current.currentTime = start;
               a.current.play().catch(() => toast("Áudio indisponível."));
             }}
           >
-            Ouvir trecho · {end - start} s
+            {playing ? <Pause size={16} /> : <Play size={16} />}{" "}
+            {playing ? "Pausar" : "Ouvir trecho"} · {end - start} s
           </button>
         </>
       )}
@@ -6663,6 +6588,7 @@ function Builder({ c: initial = {} }) {
     [cover, setCover] = state(c.cover || ""),
     [costs, quote] = state({}),
     [format, setFormat] = state(c.type || "Reel");
+  const [percentSent, progress] = state(null);
   const [mode, choose] = state(payLabel(c)),
     percent = mode.includes("porcentagem") || mode === "Porcentagem",
     cpm = mode.includes("CPM"),
@@ -6900,7 +6826,7 @@ function Builder({ c: initial = {} }) {
         }
         for (const k of ["audio", "cover"]) {
           if (b[k]?.size) {
-            const url = await upload(b[k]);
+            const url = await upload(b[k], progress);
             b[k] = url;
             field(k).value = "";
             if (k === "audio") setAudio(url);
@@ -7303,8 +7229,8 @@ function Builder({ c: initial = {} }) {
             {art(view)?.name} · {view.name}
           </h2>
           <p>
-            {view.slots} vagas · {view.type} ·{" "}
-            {view.rate || view.share ? "Até " : ""}
+            {view.slots} vagas · <Brand name={view.type} />
+            {view.type} · {view.rate || view.share ? "Até " : ""}
             {money(view.cap)} por criador · Orçamento de {money(view.budget)}
           </p>
           <p>
@@ -7320,7 +7246,8 @@ function Builder({ c: initial = {} }) {
           <div className="uxLine">
             {view.cover && <img src={view.cover} alt="" width="52" />}
             <span>
-              {view.name} · {view.type}
+              {view.name} · <Brand name={view.type} />
+              {view.type}
               <small>
                 {art(view)?.name} · {view.slots} vagas · até {date(view.due)}
               </small>
@@ -7330,11 +7257,18 @@ function Builder({ c: initial = {} }) {
               {money(view.cap)}
             </b>
           </div>
-          <Player c={view} />
+          <Player c={view} preview />
           <Terms c={view} />
         </section>
       )}
       <div className="composeActions">
+        {percentSent != null && (
+          <progress
+            aria-label="Envio de arquivo"
+            max="100"
+            value={percentSent}
+          />
+        )}
         {step > 0 && !view && (
           <button type="button" onClick={() => jump(step - 1)}>
             Voltar
@@ -7643,7 +7577,10 @@ function Poster({ c }) {
   return (
     <div className="poster">
       <Backdrop c={c} />
-      <span className="format">{c.type}</span>
+      <span className="format">
+        <Brand name={c.type} />
+        {c.type}
+      </span>
       <div className="caption">
         <h2>{c.name}</h2>
         {art(c).name}
@@ -7652,6 +7589,7 @@ function Poster({ c }) {
           {money(c.cap)}
         </strong>
         <small>
+          <Brand name={c.type} />
           {c.type} · Até {date(c.due)}
         </small>
       </div>
@@ -7818,7 +7756,7 @@ function Catalog({ list }) {
           )}
           <label>
             Prazo até
-            <input
+            <Calendar
               type="date"
               value={q.ate || ""}
               onChange={(e) => update({ ate: e.target.value })}
@@ -7960,7 +7898,8 @@ function Catalog({ list }) {
                   <div className="between">
                     <b>
                       {c.rate || c.share ? "Até " : ""}
-                      {money(c.cap)} por {c.type}
+                      {money(c.cap)} por <Brand name={c.type} />
+                      {c.type}
                     </b>
                     <small>
                       {c.state === "Rascunho" ? c.state : "Até " + date(c.due)}
