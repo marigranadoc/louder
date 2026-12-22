@@ -84,6 +84,9 @@ import {
 import {
   day,
   payLabel,
+  reported,
+  paymentMethods,
+  receiptType,
   cost,
   sum,
   post,
@@ -152,8 +155,10 @@ const camp = (i) => {
         ? "Contestação"
         : i.received
           ? "Recebido"
-          : i.paid
-            ? "Pago pela equipe"
+          : reported(i)
+            ? T
+              ? "Aguardando confirmação"
+              : "Confirmar recebimento"
             : i.reading
               ? "Conferir dados"
               : pending(i)
@@ -571,8 +576,15 @@ function Earnings() {
             {i.org ? i.name : camp(i).name}
             <small>
               {i.org ? i.artist : art(camp(i))?.name} ·{" "}
-              {i.org ? i.office : status(i)} · pagamento até{" "}
-              {date(i.org ? i.pay : camp(i).pay)}
+              {i.org
+                ? i.office +
+                  (i.contested
+                    ? " · Contestação"
+                    : i.paymentPending
+                      ? " · Confirmar recebimento"
+                      : "")
+                : status(i)}{" "}
+              · pagamento até {date(i.org ? i.pay : camp(i).pay)}
             </small>
           </span>
           <b>
@@ -1102,7 +1114,7 @@ function Top() {
       <button
         title={
           T
-            ? "Valores confirmados e ainda não pagos"
+            ? "Cachês sem confirmação de recebimento"
             : "Valores a receber desta equipe"
         }
         className="balance"
@@ -1112,9 +1124,7 @@ function Top() {
         {T ? "Em aberto" : "A receber"}{" "}
         {money(
           sum(
-            I.filter(
-              (i) => active(i) && checked(i) && (T ? !i.paid : !i.received),
-            ),
+            I.filter((i) => active(i) && checked(i) && !i.received),
             (i) => i.amount || 0,
           ),
         )}
@@ -3642,7 +3652,7 @@ function jobRank(i) {
           ? 3
           : pending(i)
             ? 4
-            : i.paid && !i.received
+            : reported(i) && !i.received
               ? 5
               : 6;
 }
@@ -3901,7 +3911,10 @@ function OverviewCards({ jobs, count }) {
   );
 }
 const filters = {
-  "A pagar": (i) => !i.paid && i.amount != null,
+  "A pagar": (i) => !reported(i) && !i.received && i.amount > 0 && !i.dispute,
+  "Em aberto": (i) => !i.received && i.amount > 0,
+  "Aguardando confirmação": (i) => reported(i) && !i.received && !i.dispute,
+  "Recebimento confirmado": (i) => !!i.received,
   "Em revisão": review,
   "Em atraso": late,
   "Medição pendente": pending,
@@ -4518,6 +4531,9 @@ function csv(a) {
       "Teto R$",
       "Apurado R$",
       "Pendência",
+      "Método de pagamento",
+      "Pagamento informado UTC",
+      "Recebimento confirmado UTC",
     ],
     ...a.map((i) => {
       let c = camp(i),
@@ -4546,6 +4562,9 @@ function csv(a) {
         c.cap / 100,
         i.amount != null ? i.amount / 100 : "",
         status(i),
+        i.payment?.method || "",
+        i.payment?.at ? new Date(i.payment.at).toISOString() : "",
+        i.received ? new Date(i.received).toISOString() : "",
       ];
     }),
   ];
@@ -4658,7 +4677,7 @@ function List({ kind, list, embedded }) {
           ? (b.metric?.views || 0) - (a.metric?.views || 0)
           : a.due - b.due,
     );
-  const paid = all.filter((i) => i.paid && (!days || i.paid >= start));
+  const paid = all.filter((i) => i.received && (!days || i.received >= start));
   let s = stats(all),
     filter = (t) =>
       go(
@@ -4681,7 +4700,7 @@ function List({ kind, list, embedded }) {
           <div className="between period">
             <span>
               {pay
-                ? "Pagamentos externos registrados no período"
+                ? "Recebimentos confirmados no período"
                 : "Desempenho das publicações"}
             </span>
             <div className="segments">
@@ -4713,7 +4732,7 @@ function List({ kind, list, embedded }) {
       {pay && !embedded && (
         <div className="budget earnings">
           <div>
-            <small>Pagamentos registrados</small>
+            <small>Recebimentos confirmados</small>
             <h2>{money(sum(paid, (i) => i.amount || 0))}</h2>
             <small>{paid.length} pagamentos no período</small>
           </div>
@@ -4722,14 +4741,22 @@ function List({ kind, list, embedded }) {
             <h2>
               {money(
                 sum(
-                  all.filter((i) => !i.paid),
+                  all.filter((i) => !i.received),
                   (i) => i.amount || 0,
                 ),
               )}
             </h2>
-            <small>Valores apurados</small>
+            <small>
+              {money(
+                sum(
+                  all.filter(filters["Aguardando confirmação"]),
+                  (i) => i.amount || 0,
+                ),
+              )}{" "}
+              aguardando confirmação
+            </small>
           </div>
-          <button className="primary" onClick={() => filter("A pagar")}>
+          <button className="primary" onClick={() => filter("Em aberto")}>
             Ver pendentes
           </button>
         </div>
@@ -5218,7 +5245,11 @@ function Item({ i }) {
           next ? { ...next, queue: i.queue } : null,
         );
       },
-      "Registrado • " + i.id.slice(0, 8),
+      a === "paid"
+        ? "Pagamento informado. Aguardando confirmação do criador."
+        : a === "receive"
+          ? "Recebimento confirmado pelo criador"
+          : "Registrado • " + i.id.slice(0, 8),
     );
   }
   return (
@@ -5404,6 +5435,12 @@ function Item({ i }) {
             {time(h.at)} · {h.author}
           </small>
           {h.text}{" "}
+          {h.payment && h.payment.reportedAt !== i.payment?.reportedAt && (
+            <details>
+              <summary>Ver registro anterior</summary>
+              <Receipt p={h.payment} />
+            </details>
+          )}
           {h.proposal?.terms && (
             <details>
               <summary>Conferir versão proposta</summary>
@@ -5640,7 +5677,7 @@ function Item({ i }) {
                       Receita atribuída · {money(i.revenue)} · {i.source}
                     </p>
                   )}
-                  {T && !i.paid && (i.revenue == null || i.dispute) ? (
+                  {T && !reported(i) && (i.revenue == null || i.dispute) ? (
                     <Form
                       submit={(b) =>
                         update("revenue", {
@@ -5670,60 +5707,236 @@ function Item({ i }) {
               {i.licenseEnd && (
                 <small>Direitos válidos até {time(i.licenseEnd)}</small>
               )}
-              {i.calculated && (
+              {i.calculated && !reported(i) && (
                 <small>Contestação até {time(i.calculated + 2 * day)}</small>
               )}
               <small>Vencimento externo · {time(c.pay)}</small>
-              {i.dispute ? (
-                <>
-                  <p>{i.dispute}</p>
-                  {T && (
-                    <Form submit={(b) => update("resolve", b)}>
-                      <F name="reason" title="Resolução acordada" />
-                      <button className="primary">Registrar resolução</button>
-                    </Form>
-                  )}
-                </>
-              ) : (
-                !i.received && (
-                  <>
-                    {T && !i.paid && i.amount != null && (
-                      <button
-                        className="primary"
-                        onClick={() => update("paid")}
-                      >
-                        Registrar pagamento externo
-                      </button>
-                    )}
-                    {!T && (
-                      <>
-                        {i.paid && (
-                          <button
-                            className="primary"
-                            onClick={() => update("receive")}
-                          >
-                            Confirmar recebimento
-                          </button>
-                        )}
-                        <details>
-                          <summary>Contestar</summary>
-                          <Form submit={(b) => update("dispute", b)}>
-                            <F name="reason" title="Motivo" />
-                            <button className="outline">
-                              Abrir contestação
-                            </button>
-                          </Form>
-                        </details>
-                      </>
-                    )}
-                  </>
-                )
-              )}
+              <Payment i={i} update={update} />
             </>
           )}
         </>
       )}
     </div>
+  );
+}
+function Receipt({ p }) {
+  return (
+    <div className="receiptSummary">
+      <b>
+        {money(p.amount)} · {p.method}
+      </b>
+      <span>
+        {p.provider} · {time(p.at)} (Brasília)
+      </span>
+      {p.reference && <small>Referência · {p.reference}</small>}
+      {p.proof && (
+        <a className="outline" href={p.proof} target="_blank" rel="noreferrer">
+          Abrir comprovante ↗
+        </a>
+      )}
+    </div>
+  );
+}
+function Payment({ i, update }) {
+  const sent = reported(i),
+    [method, setMethod] = state("Pix");
+  const value = money(i.amount);
+  async function report(b) {
+    const reference = b.reference.trim(),
+      file = b.proof;
+    if (b.provider.trim().length < 2)
+      throw Error("Informe o banco, a plataforma ou o local de entrega.");
+    if (!file?.size && reference.length < 5)
+      throw Error(
+        "Anexe o comprovante ou informe uma referência de pelo menos 5 caracteres.",
+      );
+    const at = stamp(b.at);
+    if (
+      !at ||
+      at > Date.now() ||
+      at < Math.floor((i.accepted || 0) / 60000) * 60000
+    )
+      throw Error("Informe uma data entre o aceite e agora.");
+    let proof = null;
+    if (file?.size) {
+      if (!receiptType.test(file.type) || file.size > 4194304)
+        throw Error("Envie PDF, PNG, JPG ou WebP de até 4 MB.");
+      const data = new FormData();
+      data.append("purpose", "receipt");
+      data.append("file", file);
+      proof = (await api("file", data)).url;
+    }
+    return update("paid", {
+      method,
+      provider: b.provider,
+      reference,
+      at,
+      proof,
+      amount: i.amount,
+      confirm: !!b.confirmPayment,
+    });
+  }
+  return (
+    <section className="paymentBox">
+      <b>
+        {i.received
+          ? "Recebimento confirmado"
+          : i.dispute
+            ? "Em contestação"
+            : sent
+              ? T
+                ? "Aguardando confirmação do criador"
+                : "Confira se o valor entrou na sua conta"
+              : i.amount === 0
+                ? "Sem valor a pagar"
+                : "Pagamento externo"}
+      </b>
+      {i.payment ? (
+        <Receipt p={i.payment} />
+      ) : i.paid ? (
+        <small>
+          Registro anterior de {time(i.paid)} · sem dados da transferência
+        </small>
+      ) : null}
+      {i.received ? (
+        <small>Confirmado pelo criador em {time(i.received)}</small>
+      ) : i.dispute ? (
+        <>
+          <p>{i.dispute}</p>
+          {T && (
+            <Form submit={(b) => update("resolve", b)}>
+              {i.paymentIssue && (
+                <small>
+                  Combine a correção pelo chat. O registro anterior fica no
+                  histórico e o cachê volta a ficar em aberto. Confira a
+                  transferência antes de enviar outra.
+                </small>
+              )}
+              <F name="reason" title="Resolução acordada" />
+              <button className="primary">
+                {i.paymentIssue
+                  ? "Reabrir para correção"
+                  : "Registrar resolução"}
+              </button>
+            </Form>
+          )}
+        </>
+      ) : T ? (
+        sent ? (
+          <small>
+            O valor continua em aberto até o criador confirmar o recebimento.
+            Não repita a transferência.
+          </small>
+        ) : (
+          i.amount > 0 && (
+            <details>
+              <summary>Registrar pagamento externo</summary>
+              <Form submit={report}>
+                <p>
+                  Faça a transferência fora do Louder. Registre aqui o pagamento
+                  integral de <b>{value}</b> para {i.handle}.
+                </p>
+                <F
+                  name="method"
+                  title="Forma de pagamento"
+                  options={paymentMethods}
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value)}
+                />
+                <F
+                  name="provider"
+                  title={
+                    method === "Dinheiro"
+                      ? "Local da entrega"
+                      : "Banco ou plataforma de origem"
+                  }
+                  placeholder={
+                    method === "Dinheiro"
+                      ? "Ex. escritório"
+                      : "Ex. Nubank, Itaú ou Mercado Pago"
+                  }
+                  minLength={2}
+                  maxLength={80}
+                />
+                <F
+                  name="at"
+                  title="Data e hora do pagamento (Brasília)"
+                  type="datetime-local"
+                  value={local(Date.now())}
+                />
+                <small>
+                  Anexe o comprovante ou informe a referência da transação.
+                  Oculte CPF, saldo e dados bancários. A equipe e o criador
+                  poderão consultar o registro.
+                </small>
+                <F
+                  type="file"
+                  name="proof"
+                  title="Comprovante · PDF, JPG, PNG ou WebP até 4 MB"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                  optional
+                />
+                <F
+                  name="reference"
+                  title="ID da transação ou nº do recibo"
+                  optional
+                  maxLength={100}
+                  placeholder="Ex. código de identificação do Pix"
+                />
+                <F
+                  name="confirmPayment"
+                  title={"Já paguei " + value + " fora do Louder."}
+                  type="checkbox"
+                />
+                <button className="primary">Enviar para confirmação</button>
+              </Form>
+            </details>
+          )
+        )
+      ) : (
+        <>
+          {sent ? (
+            <Form
+              submit={(b) =>
+                update("receive", {
+                  amount: i.amount,
+                  confirm: !!b.confirmReceipt,
+                })
+              }
+            >
+              <small>
+                Confira seu extrato. Um comprovante sozinho não garante que o
+                valor entrou.
+              </small>
+              <F
+                type="checkbox"
+                name="confirmReceipt"
+                title={"Recebi o valor integral de " + value + "."}
+              />
+              <button className="primary">Confirmar recebimento</button>
+            </Form>
+          ) : (
+            i.amount > 0 && (
+              <small>Aguardando a equipe informar o pagamento.</small>
+            )
+          )}
+          <details>
+            <summary>
+              {sent ? "Não recebi ou o valor está incorreto" : "Contestar"}
+            </summary>
+            <Form submit={(b) => update("dispute", b)}>
+              <F
+                name="reason"
+                title="O que aconteceu?"
+                type="textarea"
+                maxLength={600}
+              />
+              <button className="outline">Abrir contestação</button>
+            </Form>
+          </details>
+        </>
+      )}
+    </section>
   );
 }
 async function upload(file, progress) {
@@ -7699,7 +7912,14 @@ function Planner({ embedded }) {
             i.reading ? "Conferir captura" : "Enviar resultados após 7 dias",
           ),
         !i.received &&
-          add(c.pay, i.paid ? "Confirmar recebimento" : "Acerto externo"),
+          add(
+            c.pay,
+            reported(i)
+              ? T
+                ? "Aguardando confirmação"
+                : "Confirmar recebimento"
+              : "Acerto externo",
+          ),
       ].filter(Boolean);
     })
     .sort((a, b) => a.at - b.at);
@@ -8363,7 +8583,7 @@ function Help() {
     ],
     [
       "Como funcionam os cachês?",
-      "Após a aprovação e a conferência das métricas, registre o pagamento externo. O criador confirma o recebimento.",
+      "Pague fora do Louder. Registre o método, a data e o comprovante ou referência. O valor fica em aberto até o criador confirmar.",
     ],
     [
       "Como funciona o acesso?",

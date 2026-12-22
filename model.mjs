@@ -91,3 +91,13 @@ export function payLabel(c) {
         : "Só CPM"
       : "Fixo por vídeo";
 }
+
+export const paymentMethods = [
+  "Pix",
+  "Transferência bancária",
+  "Carteira digital",
+  "Dinheiro",
+  "Outro",
+];
+export const reported = (i) => Boolean(i.payment || i.paid);
+export const receiptType = /^(image\/(png|jpeg|webp)|application\/pdf)$/;

@@ -1208,3 +1208,47 @@ body {
     gap: 10px;
   }
 }
+#root .paymentBox {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #eae5df;
+  background: #fcfbfa;
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+#root .paymentBox fieldset,
+#root .receiptSummary {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+#root .paymentBox fieldset {
+  margin-top: 12px;
+  padding: 0;
+}
+#root .paymentBox :is(label, p, small, details, form) {
+  margin: 0;
+  min-width: 0;
+}
+#root .paymentBox small {
+  line-height: 1.5;
+}
+#root .paymentBox summary {
+  color: #a33f00;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+#root .receiptSummary {
+  font-size: 14px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+#root .receiptSummary a {
+  justify-self: start;
+  margin-top: 6px;
+}

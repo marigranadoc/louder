@@ -2,7 +2,7 @@ import { career, maxClips } from "../portfolio.mjs";
 import { demoFile } from "./demoFiles.mjs";
 import { marketAction, catalog } from "../market.mjs";
 import { seed } from "../seed.mjs";
-import { live } from "../model.mjs";
+import { live, receiptType } from "../model.mjs";
 import { mutate } from "../campaigns.mjs";
 const storageKey = (role) =>
   role === "artista"
@@ -27,6 +27,10 @@ async function localURL(path) {
   return mediaURLs.get(path);
 }
 async function resolveMedia(o) {
+  for (const i of o.items) {
+    for (const p of [i.payment, ...i.history.map((h) => h.payment)])
+      if (p?.proof) p.proof = await localURL(p.proof);
+  }
   for (const track of [
     ...o.campaigns,
     ...(o.tracks || []),
@@ -46,7 +50,10 @@ async function demoMetadata(sql, ...params) {
     );
     return { duration: buffer.duration };
   }
-  return { mime: file.type };
+  return {
+    mime:
+      (params.at(-1).startsWith("demo-receipt-") ? "receipt:" : "") + file.type,
+  };
 }
 export function existing() {
   return !!sessionStorage.getItem(key);
@@ -127,20 +134,29 @@ export async function previewApi(path, data = {}) {
   }
   if (path === "file") {
     const file = data.get("file");
-    if (
+    const receipt = data.get("purpose") === "receipt";
+    if (receipt) {
+      if (
+        !team ||
+        !file?.size ||
+        file.size > 4 * 1024 * 1024 ||
+        !receiptType.test(file.type)
+      )
+        throw Error("Envie PDF, PNG, JPG ou WebP de até 4 MB.");
+    } else if (
       !team ||
       !file?.size ||
       file.size > 15 * 1024 * 1024 ||
       !/^(audio\/(mpeg|wav|x-wav|ogg)|image\/(png|jpeg|webp))$/.test(file.type)
     )
       throw Error("Escolha MP3, WAV, OGG, JPG, PNG ou WebP de até 15 MB.");
-    const id = "demo-" + crypto.randomUUID();
+    const id = (receipt ? "demo-receipt-" : "demo-") + crypto.randomUUID();
     await demoFile(id, file);
     return { url: await localURL("/api/file/" + id) };
   }
   if (path === "action" && team) {
     data = { ...data };
-    for (const k of ["cover", "audio"])
+    for (const k of ["cover", "audio", "proof"])
       if (storedPaths.has(data[k])) data[k] = storedPaths.get(data[k]);
   }
   if (path === "action")

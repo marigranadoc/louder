@@ -146,6 +146,8 @@ export function catalog(rows, s, team) {
           state: i.state,
           office: o.name,
           received: !!i.received,
+          paymentPending: !!(i.payment || i.paid) && !i.received && !i.dispute,
+          contested: !!i.dispute,
           due: i.due,
           expires: i.expires,
           status: i.status,

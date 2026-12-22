@@ -90,6 +90,10 @@ try {
     .filter({ hasText: "@biamendes" })
     .click();
   await click("Registrar pagamento externo");
+  await field("provider").fill("Banco de teste");
+  await field("reference").fill("TESTE123");
+  await field("confirmPayment").check();
+  await click("Enviar para confirmação");
   await p.locator("dialog").waitFor({ state: "detached" });
   await p
     .locator(".entry")
@@ -97,8 +101,9 @@ try {
     .filter({ hasText: "@biamendes" })
     .click();
   await click("Ver como criador");
-  await click("Confirmar recebimento");
-  await p.getByText("Recebimento confirmado").waitFor();
+  await field("confirmReceipt").check();
+  await p.locator(".paymentBox button.primary").click();
+  await p.locator(".paymentBox").getByText("Recebimento confirmado").waitFor();
   if (errors.length) throw new Error(errors.join("\n"));
   console.log("Fluxo concluído", mobile ? "mobile" : "desktop");
 } catch (e) {

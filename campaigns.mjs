@@ -2,6 +2,8 @@ import { updatePortfolio } from "./portfolio.mjs";
 import { creatorInfo, styles, social, signupSocial } from "./market.mjs";
 import {
   payLabel,
+  paymentMethods,
+  reported,
   day,
   cost,
   verify as check,
@@ -432,7 +434,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
         check(
           !i.change &&
             !checked(i) &&
-            !i.paid &&
+            !reported(i) &&
             !i.dispute &&
             c.state !== "Encerrada",
           "Há uma pendência ou entrega aprovada.",
@@ -611,7 +613,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           team &&
             c.share &&
             checked(i) &&
-            !i.paid &&
+            !reported(i) &&
             (i.revenue == null || i.dispute),
           "Receita indisponível para alteração.",
         );
@@ -632,29 +634,92 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       } else if (a === "dispute") {
         check(mine && !i.dispute && !i.received && checked(i));
         check(
-          !i.calculated ||
+          reported(i) ||
+            !i.calculated ||
             now <= i.calculated + 2 * day ||
-            (!i.paid && now > c.pay),
+            (!reported(i) && now > c.pay),
           "Prazo de contestação encerrado. Procure o suporte.",
         );
         i.dispute = str(b.reason);
+        if (reported(i)) i.paymentIssue = true;
         log("Contestação • " + i.dispute);
         await notify(i, "Contestação aberta", o.owner);
         if (c.state === "Encerrada") c.state = "Em apuração";
       } else if (a === "resolve") {
         check(team && i.dispute);
         log("Resolução • " + str(b.reason));
+        if (i.paymentIssue) {
+          i.payment = null;
+          i.paid = null;
+          i.paymentIssue = false;
+          log(
+            "Registro devolvido para correção. O recebimento continua em aberto.",
+          );
+        }
         i.dispute = null;
         await notify(i, "Resposta à contestação");
       } else if (a === "paid") {
-        check(team && i.amount != null && !i.paid && !i.dispute);
-        i.paid = now;
-        log("Pagamento externo informado");
-        await notify(i, "Confirme seu recebimento");
+        check(
+          team &&
+            checked(i) &&
+            i.amount > 0 &&
+            !reported(i) &&
+            !i.received &&
+            !i.dispute &&
+            (!c.rate || !pending(i)),
+          "Pagamento indisponível. Confira a apuração e as pendências.",
+        );
+        check(
+          b.amount === i.amount && b.confirm === true,
+          "Confirme o valor integral do cachê.",
+        );
+        check(paymentMethods.includes(b.method), "Selecione como pagou.");
+        const at = int(b.at, 1);
+        check(
+          at <= now && at >= Math.floor((i.accepted || 0) / 60000) * 60000,
+          "Informe uma data entre o aceite e agora.",
+        );
+        const provider = str(b.provider),
+          reference = b.reference ? str(b.reference) : "";
+        check(
+          provider.length >= 2 &&
+            provider.length <= 80 &&
+            reference.length <= 100,
+          "Revise a instituição e a referência.",
+        );
+        const proof = b.proof ? await file(b.proof, "receipt:") : null;
+        check(
+          proof || reference.length >= 5,
+          "Anexe o comprovante ou informe uma referência com pelo menos 5 caracteres.",
+        );
+        i.payment = {
+          method: b.method,
+          at,
+          provider,
+          reference,
+          proof,
+          amount: i.amount,
+          reportedAt: now,
+        };
+        log("Pagamento informado • aguardando confirmação", {
+          payment: i.payment,
+        });
+        await notify(i, "Confira o pagamento e confirme se recebeu");
       } else if (a === "receive") {
-        check(mine && i.paid && !i.received && !i.dispute);
+        check(
+          mine &&
+            reported(i) &&
+            !i.received &&
+            !i.dispute &&
+            b.confirm === true &&
+            b.amount === i.amount &&
+            (!i.payment || i.payment.amount === i.amount),
+          "Confira o valor recebido antes de confirmar.",
+        );
+        i.paid = i.payment?.at || i.paid;
         i.received = now;
         log("Recebimento confirmado");
+        await notify(i, "Recebimento confirmado pelo criador", o.owner);
       } else check(false);
     }
     return o;

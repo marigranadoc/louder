@@ -1,3 +1,4 @@
+import { receiptType } from "./model.mjs";
 import { career, chunkSize, maxVideo, maxClips } from "./portfolio.mjs";
 import { catalog, marketAction, available } from "./market.mjs";
 import { parseBuffer } from "music-metadata";
@@ -347,12 +348,24 @@ app.get("/api/showcase/:org/:person/:id", async (req, res) => {
 });
 app.post("/api/file", upload.single("file"), async (req, res) => {
   let f = req.file;
-  check(
-    req.o &&
-      f &&
-      /^(image\/(png|jpeg|webp)|audio\/(mpeg|wav|ogg|x-wav))$/.test(f.mimetype),
-    "Envie MP3, WAV, OGG, PNG, JPG ou WebP.",
-  );
+  const receipt = req.body.purpose === "receipt";
+  if (receipt)
+    check(
+      req.team &&
+        f?.size &&
+        f.size <= 4 * 1024 * 1024 &&
+        receiptType.test(f.mimetype),
+      "Envie um comprovante em PDF, PNG, JPG ou WebP de até 4 MB.",
+    );
+  else
+    check(
+      req.o &&
+        f &&
+        /^(image\/(png|jpeg|webp)|audio\/(mpeg|wav|ogg|x-wav))$/.test(
+          f.mimetype,
+        ),
+      "Envie MP3, WAV, OGG, PNG, JPG ou WebP.",
+    );
   let id = uuid();
   if (f.mimetype.startsWith("audio")) {
     let duration = (
@@ -368,7 +381,7 @@ app.post("/api/file", upload.single("file"), async (req, res) => {
     "insert into asset values(?,?,?,?)",
     id,
     req.s.org,
-    f.mimetype,
+    receipt ? "receipt:" + f.mimetype : f.mimetype,
     f.buffer,
   );
   res.json({ url: "/api/file/" + id });
@@ -385,7 +398,7 @@ app.get("/api/file/:id", async (req, res) => {
             i.agreement || i.offer || o.campaigns.find((c) => c.id === i.cid);
           return (
             [terms?.cover, terms?.audio].includes(path) ||
-            i.history.some((h) => h.file === path)
+            i.history.some((h) => h.file === path || h.payment?.proof === path)
           );
         })),
   );
@@ -395,6 +408,21 @@ app.get("/api/file/:id", async (req, res) => {
     s.org,
   );
   check(f);
+  if (f.mime.startsWith("receipt:")) {
+    check(
+      team ||
+        o.items.some(
+          (i) =>
+            i.email === s.email &&
+            live(i) &&
+            i.history.some((h) => h.payment?.proof === path),
+        ),
+    );
+    f.mime = f.mime.slice(8);
+    res.set("Cache-Control", "private, no-store");
+    if (f.mime === "application/pdf")
+      res.set("Content-Disposition", 'attachment; filename="comprovante.pdf"');
+  }
   res
     .set({
       "Content-Type": f.mime,

@@ -65,7 +65,7 @@ function client() {
     assert.ok(r.ok, v.error);
     return v;
   }
-  async function upload(audio) {
+  async function upload(audio, receipt = false) {
     const f = new FormData(),
       name = audio ? "demo.mp3" : "c2.jpg";
     f.append(
@@ -75,10 +75,12 @@ function client() {
       }),
       name,
     );
+    if (receipt) f.append("purpose", "receipt");
     return (await req("file", f)).url;
   }
   return {
     req,
+    readFile: (path) => fetch(base + path, { headers: { cookie } }),
     upload,
     state: () => req("state"),
     login: (data) => req("login", data),
@@ -359,7 +361,7 @@ test("Fluxos complementares", async (t) => {
   await t.test(
     "Leitura preliminar, devolução de captura, queda nas views, contestação e pagamento",
     async () => {
-      const { d, role, item, update, upload } = await demo();
+      const { d, role, item, update, upload, readFile } = await demo();
       const i = d.items.find((i) => i.status === "Publicado" && !i.metric);
       const { id, published } = i;
       const pid = d.contacts.find((p) => p.email === i.email).id;
@@ -393,11 +395,45 @@ test("Fluxos complementares", async (t) => {
       await role();
       await assert.rejects(update(id, "paid"));
       await update(id, "resolve", { reason: "Valor conferido" });
-      await update(id, "paid");
-      await assert.rejects(update(id, "paid"));
+      const amount = (await item(id)).amount;
+      const transfer = {
+        method: "Pix",
+        provider: "Banco teste",
+        at: Date.now(),
+        amount,
+        confirm: true,
+      };
+      await assert.rejects(update(id, "paid", transfer));
+      const proof = await upload(false, true);
+      const b = { ...transfer, proof };
+      for (const wrong of [
+        { method: "?" },
+        { amount: 1 },
+        { confirm: false },
+        { at: Date.now() + day },
+        { proof: data.file },
+      ])
+        await assert.rejects(update(id, "paid", { ...b, ...wrong }));
+      await update(id, "paid", b);
+      assert.equal((await item(id)).paid, undefined);
+      await assert.rejects(update(id, "paid", b));
+      await assert.rejects(update(id, "receive", transfer));
+      await role(d.contacts.find((p) => p.id !== pid).id);
+      assert.ok(!(await readFile(proof)).ok);
       await role(pid);
-      await update(id, "receive");
+      assert.ok((await readFile(proof)).ok);
+      await assert.rejects(update(id, "receive"));
+      await update(id, "dispute", { reason: "Não recebi" });
+      await assert.rejects(update(id, "receive", transfer));
+      await role();
+      await update(id, "resolve", { reason: "Conferido e corrigido" });
+      assert.equal((await item(id)).payment, null);
+      await update(id, "paid", { ...transfer, reference: "PIX1234" });
+      await role(pid);
+      await update(id, "receive", transfer);
       assert.ok((await item(id)).received);
+      assert.equal((await item(id)).paid, transfer.at);
+      await assert.rejects(update(id, "receive", transfer));
     },
   );
   await t.test(
@@ -422,7 +458,7 @@ test("Fluxos complementares", async (t) => {
       assert.ok(
         data.every(
           (line) =>
-            line.includes("@biamendes") && line.split(";").length === 23,
+            line.includes("@biamendes") && line.split(";").length === 26,
         ),
       );
     },
