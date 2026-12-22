@@ -1,0 +1,35 @@
+const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key } = process.env;
+if (Boolean(url) !== Boolean(key))
+  throw Error("Configure SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY juntas");
+export const enabled = Boolean(url);
+export async function authenticate(email, pin) {
+  const failure = pin
+    ? "Código inválido ou expirado."
+    : "Não foi possível enviar o código. Aguarde um minuto e tente novamente.";
+  if (pin && !/^\d{6,10}$/.test(pin)) throw Error(failure);
+  const response = await fetch(
+    new URL(pin ? "/auth/v1/verify" : "/auth/v1/otp", url),
+    {
+      method: "POST",
+      headers: { apikey: key, "Content-Type": "application/json" },
+      body: JSON.stringify(
+        pin
+          ? { email, token: String(pin), type: "email" }
+          : { email, create_user: true },
+      ),
+      signal: AbortSignal.timeout(12000),
+      redirect: "error",
+    },
+  );
+  if (!response.ok) throw Error(failure);
+  if (pin) {
+    const result = await response.json();
+    if (
+      !result.access_token ||
+      !result.user?.id ||
+      result.user.email?.toLowerCase() !== email ||
+      !result.user.email_confirmed_at
+    )
+      throw Error(failure);
+  }
+}

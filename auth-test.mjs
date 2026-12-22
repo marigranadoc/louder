@@ -1,0 +1,94 @@
+import "./test-env.mjs";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+const email = randomUUID() + "@example.test",
+  base = "http://127.0.0.1:3982";
+let issued = false;
+const mock = createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  const body = JSON.parse(raw);
+  if (req.headers.apikey === "local-test" && body.email === email) {
+    if (req.url === "/auth/v1/otp" && body.create_user) {
+      issued = true;
+      return res.end("{}");
+    }
+    if (
+      issued &&
+      req.url === "/auth/v1/verify" &&
+      body.type === "email" &&
+      body.token === "12345678"
+    ) {
+      issued = false;
+      return res.end(
+        JSON.stringify({
+          access_token: "test",
+          user: { email, id: randomUUID(), email_confirmed_at: new Date() },
+        }),
+      );
+    }
+  }
+  res.writeHead(400);
+  res.end("{}");
+});
+mock.listen(0, "127.0.0.1");
+await once(mock, "listening");
+const app = spawn(process.execPath, ["server.mjs"], {
+  env: {
+    ...process.env,
+    DB: ":memory:",
+    PORT: 3982,
+    PUBLIC_URL: base,
+    SMTP_URL: "",
+    SUPABASE_URL: "http://127.0.0.1:" + mock.address().port,
+    SUPABASE_PUBLISHABLE_KEY: "local-test",
+  },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+let browser;
+try {
+  await once(app.stdout, "data");
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+    args: ["--no-sandbox"],
+  });
+  const p = await browser.newPage();
+  p.setDefaultTimeout(7000);
+  const field = (n) => p.locator("[name=" + n + "]"),
+    state = async () => (await p.request.get(base + "/api/state")).json();
+  await p.goto(base + "/entrar");
+  assert.equal((await state()).autoDemo, false);
+  await field("email").fill(email);
+  await p.getByText("Enviar código", { exact: true }).click();
+  await field("pin").waitFor();
+  const post = (data) =>
+    p.request.post(base + "/api/login", { data, headers: { "X-Louder": "1" } });
+  assert.equal((await post({ email, pin: "99999999" })).status(), 400);
+  assert.equal((await state()).guest, true);
+  await field("pin").fill("12345678");
+  await p.getByRole("button", { name: "Entrar", exact: true }).click();
+  await field("user").fill("Equipe QA");
+  await field("name").fill("Louder QA");
+  await p.getByText("Criar escritório").click();
+  await p.locator("aside .office").waitFor();
+  await p.reload();
+  await p.locator("aside .office").waitFor();
+  assert.equal((await state()).name, "Louder QA");
+  mkdirSync("scratch", { recursive: true });
+  await p.screenshot({ path: "scratch/login-qa.png" });
+  await post({ action: "logout" });
+  assert.equal((await state()).guest, true);
+  assert.equal((await post({ email, pin: "12345678" })).status(), 400);
+  console.log(
+    "OK • Auth simulado, código inválido, entrada, criação, recarga, saída e rejeição de reuso",
+  );
+} finally {
+  await browser?.close();
+  app.kill();
+  mock.close();
+}

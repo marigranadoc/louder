@@ -1,0 +1,17 @@
+begin;
+create schema if not exists louder;
+revoke all on schema louder from public;
+create table if not exists louder.org(id text primary key,data text not null);
+create table if not exists louder.session(id text primary key,org text,email text,until bigint);
+create table if not exists louder.asset(id text primary key,org text,mime text,body bytea);
+create table if not exists louder.audio(id text primary key,duration double precision);
+create table if not exists louder.queue(id text primary key,recipient text,message text,sent integer default 0);
+create table if not exists louder.code(email text primary key,pin text,at bigint,tries integer);
+revoke all on all tables in schema louder from public;
+alter table louder.org enable row level security;
+alter table louder.session enable row level security;
+alter table louder.asset enable row level security;
+alter table louder.audio enable row level security;
+alter table louder.queue enable row level security;
+alter table louder.code enable row level security;
+commit;

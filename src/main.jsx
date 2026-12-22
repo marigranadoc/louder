@@ -1,0 +1,4502 @@
+import React, { useState as state, useEffect as effect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  MessageCircleMore,
+  ChevronsLeft,
+  ChevronsRight,
+  Eye,
+  Zap,
+  AtSign,
+  Layers,
+  Headset,
+  House,
+  Megaphone,
+  Inbox,
+  Users,
+  ChartNoAxesCombined,
+  Wallet,
+  Settings,
+  ChevronsUpDown,
+  ChevronRight,
+  ChevronDown,
+  Plus,
+  Search,
+  Bell,
+  PanelLeft,
+  CalendarDays,
+  ArrowUpRight,
+  Clock3,
+  Clapperboard,
+  ChartColumn,
+  Check,
+  ArrowRight,
+  Star,
+  X,
+  Play,
+  Pause,
+  Copy,
+  Music2,
+  ExternalLink,
+  Menu,
+  CircleHelp,
+  AudioLines,
+  UserRound,
+  MicVocal,
+  MoveUpRight,
+  Building2,
+  Download,
+  Send,
+  FileText,
+  ArrowLeft,
+  Ellipsis,
+  TriangleAlert,
+  ListChecks,
+} from "lucide-react";
+import "@fontsource-variable/inter";
+import "./style.css";
+import "./system.css";
+import "./flare.css";
+import {
+  LayoutGrid,
+  List as RowsIcon,
+  Bookmark,
+  SlidersHorizontal,
+  ChevronLeft,
+  Compass,
+  CornerDownLeft,
+  Undo2,
+  SkipForward,
+  Headphones,
+  Radio,
+  BadgeCheck,
+  CalendarClock,
+  ListFilter,
+  Command,
+} from "lucide-react";
+import {
+  day,
+  cost,
+  sum,
+  post,
+  pending,
+  late,
+  live,
+  checked,
+  stats,
+} from "../model.mjs";
+const root = createRoot(document.querySelector("#root")),
+  fmt = (v) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 }),
+  money = (v) =>
+    v == null
+      ? "—"
+      : (v / 100).toLocaleString("pt-BR", {
+          style: "currency",
+          currency: "BRL",
+        }),
+  date = (v, opt = { day: "2-digit", month: "short" }) =>
+    v
+      ? new Date(v)
+          .toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
+            ...opt,
+          })
+          .replaceAll(".", "")
+      : "—",
+  time = (v) =>
+    date(v, {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  local = (v) =>
+    v ? new Date(v - 3 * 3600000).toISOString().slice(0, 16) : "",
+  stamp = (v) => (v ? Date.parse(v + ":00-03:00") : 0);
+let D,
+  A,
+  C,
+  I,
+  T,
+  route,
+  q,
+  modal,
+  artist = "",
+  timer,
+  period = 7,
+  preview,
+  collapsed = false;
+const camp = (i) => {
+    const c = C.find((c) => c.id === i.cid);
+    return c && { ...c, ...(i.agreement || i.offer), state: c.state };
+  },
+  art = (c) => A.find((a) => a.id === c?.artist),
+  items = (c) => I.filter((i) => i.cid === c.id),
+  review = (i) => i.status === "Em revisão",
+  active = (i) => i.state === "Aceito",
+  open = (c) => c.state === "Aberta",
+  due = (i) => active(i) && !checked(i) && !review(i),
+  status = (i) =>
+    !active(i)
+      ? i.state
+      : i.dispute
+        ? "Contestação"
+        : i.received
+          ? "Recebido"
+          : i.paid
+            ? "Pago pela equipe"
+            : i.reading
+              ? "Conferir dados"
+              : pending(i)
+                ? "Aguardando dados"
+                : i.status;
+async function api(path, data) {
+  let res = await fetch(
+    "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: {
+            "X-Louder": 1,
+            ...(data instanceof FormData
+              ? {}
+              : { "Content-Type": "application/json" }),
+          },
+          body: data instanceof FormData ? data : JSON.stringify(data),
+        }
+      : {},
+  );
+  let r = await res.json();
+  if (!res.ok) throw Error(r.error);
+  return r;
+}
+function toast(msg) {
+  let el =
+    document.querySelector("#modalToast") || document.querySelector("#toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => (el.hidden = true), 4000);
+}
+async function refresh() {
+  D = await api("state");
+  T = D.team;
+  if (!T && D.items?.length && !D.profile) D.user = D.items[0].name;
+  A = D.artists || [];
+  if (!A.some((x) => x.id === artist)) artist = "";
+  C = (D.campaigns || []).filter((c) => !artist || c.artist === artist);
+  I = (D.items || []).filter((i) => camp(i));
+}
+function draw() {
+  route = location.pathname.split("/").slice(1);
+  q = Object.fromEntries(new URLSearchParams(location.search));
+  root.render(<App />);
+}
+function go(url, replace = false) {
+  modal = null;
+  history.replaceState(
+    {
+      ...history.state,
+      scroll: scrollY,
+      focus: document.activeElement?.dataset?.origin,
+    },
+    "",
+  );
+  history[replace ? "replaceState" : "pushState"]({ from: !replace }, "", url);
+  window.scrollTo(0, 0);
+  draw();
+}
+function show(type, data) {
+  modal = type ? { type, data } : null;
+  draw();
+}
+async function act(
+  action,
+  data = {},
+  after = () => show(),
+  msg = "Alterações salvas",
+) {
+  try {
+    await api("action", { ...data, action });
+    await refresh();
+    after();
+    draw();
+    if (msg) setTimeout(() => toast(msg), 60);
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
+}
+const event = (action, i) =>
+  api("action", { action, id: i.id }).catch(() => {});
+async function login(data, url = "/") {
+  try {
+    let r = await api("login", data);
+    if (r.sent) return true;
+    artist = "";
+    await refresh();
+    go(url, true);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+onpopstate = (e) => {
+  modal = null;
+  draw();
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (e.state?.focus)
+        document
+          .querySelector('[data-origin="' + CSS.escape(e.state.focus) + '"]')
+          ?.focus({ preventScroll: true });
+      scrollTo(0, e.state?.scroll || 0);
+    }),
+  );
+};
+onkeydown = (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && D.org) {
+    e.preventDefault();
+    show("Busca");
+  }
+};
+function Logo() {
+  return (
+    <img
+      className="logo"
+      src="/Louder-05.svg"
+      width="166"
+      height="41"
+      alt="Louder"
+    />
+  );
+}
+function Avatar({ p, size = 32 }) {
+  return p?.img ? (
+    <img
+      className="avatar"
+      width={size}
+      height={size}
+      src={"/" + p.img + ".jpg"}
+      alt=""
+    />
+  ) : (
+    <span className="avatar" style={{ width: size, height: size }}>
+      {p?.name?.[0] || "L"}
+    </span>
+  );
+}
+function Cover({ c }) {
+  return (
+    <span
+      className={"cover c" + c.cover}
+      style={{
+        backgroundImage: c.cover
+          ? "url(" +
+            (typeof c.cover === "number" ? "/c" + c.cover + ".jpg" : c.cover) +
+            ")"
+          : "",
+      }}
+    >
+      {typeof c.cover === "number" ? (
+        <b>{c.name}</b>
+      ) : (
+        !c.cover && <AudioLines />
+      )}
+    </span>
+  );
+}
+const nav = [
+  ["", "Início", House],
+  ["campanhas", "Campanhas", Megaphone],
+  ["agenda", "Agenda", CalendarDays],
+  ["entregas", "Entregas", Inbox],
+  ["rede", "Minha rede", Users],
+  ["resultados", "Resultados", ChartNoAxesCombined],
+  ["caches", "Cachês", Wallet],
+];
+function SettingsMenu() {
+  return (
+    <div className="settingsMenu">
+      <b>Configurações</b>
+      <div className="between">
+        <button
+          onClick={() => (history.state?.from ? history.back() : go("/"))}
+        >
+          <ArrowLeft size={16} />
+          Voltar
+        </button>
+        <button title="Buscar" onClick={() => show("Busca")}>
+          <Search size={16} />
+        </button>
+      </div>
+      <nav>
+        <small>Seu perfil</small>
+        <button onClick={() => go("/perfil")}>
+          <UserRound size={16} />
+          Meu perfil
+        </button>
+        <button onClick={() => show("Conta")}>
+          <AtSign size={16} />
+          Minha conta
+        </button>
+        <small>Sua conta</small>
+        <button className="selected" onClick={() => go("/configuracoes")}>
+          <UserRound size={16} />
+          Dados de acesso
+        </button>
+        <button onClick={() => show("Perfil")}>
+          <Settings size={16} />
+          Perfil e privacidade
+        </button>
+        <small>Louder</small>
+        <button onClick={() => go("/sistema")}>
+          <LayoutGrid size={16} />
+          Sistema visual
+        </button>
+        <button onClick={() => show("Ajuda")}>
+          <Headset size={16} />
+          Ajuda
+        </button>
+      </nav>
+    </div>
+  );
+}
+function Sidebar() {
+  const name = T ? D.name : D.profile?.name || D.user;
+  function link([path, title, Icon]) {
+    const current = path.includes("?")
+      ? route[0] === "campanhas" && q.view === "list"
+      : route[0] === path && !(path === "campanhas" && q.view === "list");
+    return (
+      <button
+        key={path}
+        title={title}
+        aria-current={current ? "page" : undefined}
+        className={current ? "selected" : ""}
+        onClick={() => go("/" + path)}
+      >
+        <Icon size={16} />
+        <span>{title}</span>
+      </button>
+    );
+  }
+  return (
+    <>
+      <div className="railTop">
+        <button
+          className="office"
+          title="Minha conta"
+          onClick={() => show("Conta")}
+        >
+          <span>{name[0]}</span>
+          <div className="grow">
+            <b>{name}</b>
+            <small>{D.profile?.name || D.user}</small>
+          </div>
+          <ChevronDown size={13} />
+        </button>
+        <button
+          title="Notificações"
+          className="bell"
+          onClick={() => show("Notificações")}
+        >
+          <Bell size={19} />
+          {I.some(T ? review : due) && <u />}
+        </button>
+        <button
+          title="Buscar (Ctrl + K)"
+          className="search"
+          onClick={() => show("Busca")}
+        >
+          <Search size={17} />
+        </button>
+      </div>
+      <nav aria-label="Principal">
+        {link(nav[0])}
+        {link(["campanhas", "Campanhas", Search])}
+        {link(nav[2])}
+        <small>Trabalho</small>
+        {link(["campanhas?view=list", "Minhas campanhas", Megaphone])}
+        {T ? (
+          link(["rede", "Minha rede", AtSign])
+        ) : (
+          <button title="Conta" onClick={() => show("Conta")}>
+            <AtSign size={16} />
+            <span>Conta</span>
+          </button>
+        )}
+        {link(["entregas", "Entregas", Clapperboard])}
+        {link(["resultados", "Resultados", ChartColumn])}
+        {link(nav[6])}
+      </nav>
+      {T && (
+        <div className="artists">
+          <div className="between">
+            <small>Artistas</small>
+            <button
+              title="Cadastrar artista"
+              onClick={() => show("Cadastrar artista")}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+          {A.map((p) => (
+            <button
+              className={p.id === artist ? "selected" : ""}
+              key={p.id}
+              onClick={() => {
+                artist = artist === p.id ? "" : p.id;
+                refresh().then(() => go("/"));
+              }}
+            >
+              <Avatar p={p} size={25} />
+              {p.name}
+              {!p.verified && <small>Em análise</small>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="bottom">
+        <button title="Meu perfil" onClick={() => go("/perfil")}>
+          <UserRound size={16} />
+          <span>Meu perfil</span>
+        </button>
+        <button title="Ajuda" onClick={() => show("Ajuda")}>
+          <Headset size={16} />
+          <span>Ajuda</span>
+        </button>
+        <button title="Configurações" onClick={() => go("/configuracoes")}>
+          <Settings size={16} />
+          <span>Configurações</span>
+        </button>
+      </div>
+      <button
+        className="collapseRail"
+        title={collapsed ? "Expandir menu" : "Recolher menu"}
+        onClick={() => {
+          collapsed = !collapsed;
+          draw();
+        }}
+      >
+        {collapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
+      </button>
+    </>
+  );
+}
+function Top() {
+  const jobs = I.filter(active),
+    n = jobs.filter(checked).length;
+  return (
+    <header>
+      <button title="Menu" onClick={() => show("Menu")}>
+        <PanelLeft />
+      </button>
+      <button
+        className="homeLogo"
+        aria-label="Louder, ir ao início"
+        onClick={() => go("/")}
+      >
+        <picture>
+          <source media="(max-width: 460px)" srcSet="/louder-icon.svg" />
+          <Logo />
+        </picture>
+      </button>
+      <button className="balance" onClick={() => go("/caches")}>
+        <Wallet size={16} />
+        {money(sum(I.filter(live), (i) => i.amount || 0))}
+      </button>
+      <button className="rank" onClick={() => go("/entregas")}>
+        <span>
+          <Star fill="#ffd4a2" size={14} />
+        </span>
+        <div>
+          Entregas{" "}
+          <div>
+            <i style={{ width: (100 * n) / (jobs.length || 1) + "%" }} />
+          </div>
+        </div>
+      </button>
+    </header>
+  );
+}
+function OverviewTabs() {
+  return (
+    <div className="tabs">
+      {[
+        ["", "Visão geral"],
+        ["caches", "Cachês"],
+        ["resultados", "Resultados"],
+      ].map(([p, label]) => (
+        <button
+          key={p}
+          className={route[0] === p ? "on" : ""}
+          onClick={() => go("/" + p)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+function App() {
+  let page = route[0],
+    title =
+      page === "sistema"
+        ? "Sistema visual"
+        : nav.find((x) => x[0] === page)?.[1] || "Convite",
+    c = C.find((x) => x.id === route[1]),
+    i = I.find((x) => x.id === route[2]);
+  return (
+    <>
+      <div hidden id="toast" role="alert" />
+      {!D.org ? (
+        <Login />
+      ) : (
+        <div
+          className={
+            "shell" +
+            (page === "configuracoes"
+              ? " settingsPage"
+              : collapsed
+                ? " mini"
+                : "") +
+            (!T && (i || c) ? " focused" : "")
+          }
+        >
+          <aside>
+            {page === "configuracoes" ? <SettingsMenu /> : <Sidebar />}
+          </aside>
+          <main>
+            <Top />
+            <button
+              className="support"
+              aria-label="Abrir ajuda"
+              onClick={() => show("Ajuda")}
+            >
+              <MessageCircleMore size={24} />
+            </button>
+            <article key={location.pathname}>
+              {artist && (
+                <button
+                  className="chip"
+                  onClick={() => {
+                    artist = "";
+                    refresh().then(draw);
+                  }}
+                >
+                  {A.find((a) => a.id === artist).name}
+                  <X size={14} />
+                </button>
+              )}
+              {["perfil", "configuracoes"].includes(page) ? (
+                <AccountPage settings={page === "configuracoes"} />
+              ) : page === "sistema" ? (
+                <DesignSystem />
+              ) : page === "agenda" ? (
+                <Planner />
+              ) : !page ? (
+                <Home />
+              ) : page === "convite" ? (
+                i ? (
+                  T ? (
+                    <Item i={i} />
+                  ) : (
+                    <Work i={i} />
+                  )
+                ) : (
+                  <Login />
+                )
+              ) : page === "rede" && T ? (
+                <Network />
+              ) : page === "campanhas" ? (
+                c ? (
+                  <Campaign c={c} />
+                ) : (
+                  <Campaigns />
+                )
+              ) : (
+                <List kind={title} list={I} />
+              )}
+            </article>
+          </main>
+          <footer>
+            {[nav[0], nav[1], nav[3], ["perfil", "Perfil", UserRound]].map(
+              ([p, t, Icon]) => (
+                <button
+                  key={p}
+                  className={page === p ? "blue" : ""}
+                  onClick={() =>
+                    p === "perfil" ? show("Perfil") : go("/" + p)
+                  }
+                >
+                  <Icon />
+                  {t}
+                </button>
+              ),
+            )}
+          </footer>
+        </div>
+      )}
+      {modal && <Modal key={modal.type + (modal.data?.id || "")} />}
+    </>
+  );
+}
+function Title({ title, children }) {
+  return (
+    <div className="between title">
+      <h1>{title}</h1>
+      <div className="actions">{children}</div>
+    </div>
+  );
+}
+function New() {
+  return (
+    T && (
+      <button
+        className="primary"
+        onClick={() => show(A.length ? "Nova campanha" : "Cadastrar artista")}
+      >
+        <Plus /> {A.length ? "Nova campanha" : "Cadastrar artista"}
+      </button>
+    )
+  );
+}
+function Empty({ children }) {
+  return <div className="card empty">{children}</div>;
+}
+function jobRank(i) {
+  return i.change
+    ? 0
+    : due(i) && late(i)
+      ? 1
+      : due(i)
+        ? 2
+        : !active(i)
+          ? 3
+          : pending(i)
+            ? 4
+            : i.paid && !i.received
+              ? 5
+              : 6;
+}
+function Home() {
+  let accepted = I.filter(active),
+    ongoing = C.filter((c) => ["Aberta", "Em apuração"].includes(c.state)),
+    jobs = I.filter(live);
+  jobs.sort((a, b) => jobRank(a) - jobRank(b) || a.due - b.due);
+  return (
+    <>
+      <Title
+        title={"Olá, " + (D.profile?.name || D.user).split(" ")[0] + " 👋"}
+      >
+        {T && (
+          <label className="picker">
+            <MicVocal size={16} />
+            {artist ? A.find((a) => a.id === artist).name : "Todos os artistas"}
+            <ChevronDown size={14} />
+            <select
+              aria-label="Filtrar artista"
+              value={artist}
+              onChange={(e) => {
+                artist = e.target.value;
+                refresh().then(draw);
+              }}
+            >
+              <option value="">Todos os artistas</option>
+              {A.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <New />
+      </Title>
+      <p className="lead">Suas prioridades e seus cachês em um só lugar.</p>
+      <OverviewTabs />
+      <div className="grid dashboard">
+        <div className="stack">
+          <section>
+            <h2>Recomendado</h2>
+            <div className="tasks">
+              {T ? (
+                <Task
+                  Icon={CalendarClock}
+                  title="Organize os prazos da semana"
+                  desc="Confira as próximas entregas e publicações na agenda."
+                  run={() => go("/agenda")}
+                />
+              ) : (
+                <Task
+                  Icon={Settings}
+                  title="Revise seu perfil"
+                  desc="Mantenha seus dados de contato e redes sociais atualizados."
+                  run={() => show("Perfil")}
+                />
+              )}
+            </div>
+          </section>
+          <section>
+            <h2>{T ? "Pendências" : "Minhas tarefas"}</h2>
+            {T ? (
+              <Tasks />
+            ) : jobs.length ? (
+              <div className="tasks work">
+                {jobs.map((i) => (
+                  <Task
+                    key={i.id}
+                    Icon={Clapperboard}
+                    title={camp(i).name}
+                    desc={status(i) + " · " + i.type + " · " + time(i.due)}
+                    run={() => go("/convite/" + D.org + "/" + i.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <Empty>Nenhuma tarefa por enquanto.</Empty>
+            )}
+          </section>
+          <section>
+            <div className="between">
+              <h2>Campanhas em andamento</h2>
+              <button className="blue" onClick={() => go("/campanhas")}>
+                Ver todas <ArrowRight size={15} />
+              </button>
+            </div>
+            <CampaignRows list={ongoing} />
+          </section>
+          {ongoing.length > 0 && <Spotlight list={ongoing} />}
+        </div>
+        <div className="stack side">
+          <OverviewCards jobs={accepted} count={ongoing.length} />
+        </div>
+      </div>
+    </>
+  );
+}
+function Task({ Icon, title, desc, run }) {
+  return (
+    <button className="task" onClick={run}>
+      <span className="square">
+        <Icon size={20} />
+      </span>
+      <div>
+        <strong>{title}</strong>
+        <small>{desc}</small>
+      </div>
+      <ArrowRight size={16} />
+    </button>
+  );
+}
+function OverviewCards({ jobs, count }) {
+  const complete = jobs.filter(checked).length,
+    statsNow = stats(jobs),
+    liveItems = I.filter(live),
+    step = Math.floor((3 * complete) / (jobs.length || 1));
+  return (
+    <>
+      <section className="cashBox">
+        <button onClick={() => go("/caches")}>
+          <span className="line">
+            <i>
+              <Wallet size={16} />
+            </i>
+            Cachês apurados
+          </span>
+          <strong>{money(sum(liveItems, (i) => i.amount || 0))}</strong>
+          <small>
+            {money(sum(liveItems, (i) => i.cap))} em cachês previstos
+          </small>
+        </button>
+        {[
+          [
+            ChartNoAxesCombined,
+            "Últimos 30 dias",
+            "Ver cachês →",
+            money(
+              sum(
+                liveItems.filter((i) => i.metric?.at >= Date.now() - 30 * day),
+                (i) => i.amount || 0,
+              ),
+            ),
+            "caches",
+          ],
+          [
+            Eye,
+            "Visualizações",
+            statsNow.count + " posts medidos",
+            fmt(statsNow.views),
+            "resultados",
+          ],
+          [
+            Clapperboard,
+            "Campanhas ativas",
+            "Ver campanhas",
+            count,
+            "campanhas?view=list",
+          ],
+        ].map(([Icon, t, d, n, url]) => (
+          <button key={t} onClick={() => go("/" + url)}>
+            <i>
+              <Icon size={16} />
+            </i>
+            <div>
+              {t}
+              <small>{d}</small>
+            </div>
+            <b>{n}</b>
+          </button>
+        ))}
+      </section>
+      <button className="progressBox" onClick={() => go("/entregas")}>
+        <span className="between">
+          <span className="line">
+            <Zap size={14} fill="currentColor" /> ENTREGAS
+          </span>
+          <b>
+            {complete} / {jobs.length}
+          </b>
+        </span>
+        <h2>
+          {jobs.length
+            ? "Acompanhe a aprovação das suas entregas."
+            : "Comece com a primeira campanha."}
+        </h2>
+        <div>
+          {["0%", "33%", "66%", "100%"].map((t, j) => (
+            <span key={t} className={step === j ? "current" : ""}>
+              {t}
+            </span>
+          ))}
+        </div>
+        <small>
+          {complete} de {jobs.length} entregas aprovadas
+        </small>
+      </button>
+    </>
+  );
+}
+const filters = {
+  "A pagar": (i) => !i.paid && i.amount != null,
+  "Em revisão": review,
+  "Em atraso": late,
+  "Medição pendente": pending,
+  Aprovados: checked,
+  Pendentes: due,
+  Contestações: (i) => i.dispute,
+  Ajuste: (i) => i.status === "Ajuste",
+  UGC: (i) => !post(i),
+  Reel: (i) => i.type === "Reel",
+  TikTok: (i) => i.type === "TikTok",
+  Medidos: (i) => i.metric,
+  Posts: (i) => i.status === "Publicado",
+};
+function Tasks() {
+  let tasks = [
+    [
+      Clapperboard,
+      "Em revisão",
+      "entregas",
+      "entrega para revisar",
+      "entregas para revisar",
+    ],
+    [
+      Clock3,
+      "Em atraso",
+      "entregas",
+      "entrega em atraso",
+      "entregas em atraso",
+    ],
+    [
+      ChartColumn,
+      "Medição pendente",
+      "resultados",
+      "medição pendente",
+      "medições pendentes",
+    ],
+  ]
+    .map(([Icon, f, path, s, p]) => {
+      let n = I.filter((i) => active(i) && filters[f](i)).length;
+      return (
+        !!n && (
+          <Task
+            key={f}
+            Icon={Icon}
+            title={n + " " + (n === 1 ? s : p)}
+            desc={
+              {
+                "Em revisão":
+                  "Confira o material enviado e aprove ou solicite ajustes.",
+                "Em atraso":
+                  "Consulte os prazos e acompanhe os envios em aberto.",
+                "Medição pendente":
+                  "Valide as métricas dos posts para apurar os cachês.",
+              }[f]
+            }
+            run={() => go("/" + path + "?status=" + f)}
+          />
+        )
+      );
+    })
+    .filter(Boolean);
+  return tasks.length ? (
+    <div className="tasks">{tasks}</div>
+  ) : (
+    <Empty>
+      {!A.length
+        ? "Cadastre seu artista para começar."
+        : !C.length
+          ? "Crie sua primeira campanha."
+          : "Tudo em dia por aqui."}
+    </Empty>
+  );
+}
+function CampaignRows({ list }) {
+  return (
+    <div className="card rows">
+      {list.length ? (
+        list.map((c) => {
+          let a = items(c).filter(active),
+            n = a.filter(checked).length;
+          return (
+            <button
+              className="campaign"
+              data-origin={c.id}
+              key={c.id}
+              onClick={() => go("/campanhas/" + c.id)}
+            >
+              <Cover c={c} />
+              <div className="grow">
+                <strong>{c.name}</strong>
+                <small>{art(c)?.name}</small>
+              </div>
+              <div className="faces">
+                {a.slice(0, 3).map((i) => (
+                  <Avatar key={i.id} p={i} size={28} />
+                ))}
+                {a.length > 3 && <span>+{a.length - 3}</span>}
+              </div>
+              <div className="progress">
+                {a.length ? (
+                  <>
+                    <div>
+                      <b>
+                        {n}/{a.length}
+                      </b>{" "}
+                      entregas
+                    </div>
+                    <progress value={n} max={a.length} />
+                  </>
+                ) : (
+                  c.state
+                )}
+              </div>
+              <ChevronRight size={17} />
+            </button>
+          );
+        })
+      ) : (
+        <Empty>Nenhuma campanha nesta lista.</Empty>
+      )}
+    </div>
+  );
+}
+function Performance({ list }) {
+  let [hover, set] = state(null),
+    start =
+      new Date(local(Date.now()).slice(0, 10) + "T00:00:00-03:00").getTime() -
+      (period - 1) * day;
+  let days = Array.from({ length: period }, (_, j) => start + j * day),
+    values = days.map((d) =>
+      sum(
+        list.filter((i) => i.metric?.at >= d && i.metric.at < d + day),
+        (i) => i.metric.views,
+      ),
+    );
+  let s = stats(list.filter((i) => i.metric?.at >= start)),
+    max = Math.max(1, ...values),
+    points = values.map((v, j) => [
+      (j * 300) / (period - 1),
+      96 - (v * 86) / max,
+    ]);
+  let path =
+    "M" +
+    points[0] +
+    points
+      .slice(1)
+      .map(([x, y], j) => {
+        let [a, b] = points[j],
+          m = (a + x) / 2;
+        return " C" + m + "," + b + " " + m + "," + y + " " + x + "," + y;
+      })
+      .join("");
+  return (
+    <section className="card perf">
+      <div className="between">
+        <h2>Resultados</h2>
+        <label className="picker bare">
+          Últimos {period} dias <ChevronDown size={14} />
+          <select
+            aria-label="Período"
+            value={period}
+            onChange={(e) => {
+              period = +e.target.value;
+              draw();
+            }}
+          >
+            {[7, 14, 30, 90].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <small>Visualizações</small>
+      <div className="number">{s.count ? fmt(s.views) : "—"}</div>
+      <div
+        className="plot"
+        tabIndex={0}
+        aria-label="Visualizações por dia. Navegue com as setas."
+        onBlur={() => set(null)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            set(
+              Math.max(
+                0,
+                Math.min(
+                  period - 1,
+                  (hover ?? 0) + (e.key === "ArrowRight" ? 1 : -1),
+                ),
+              ),
+            );
+          }
+        }}
+        onMouseLeave={() => set(null)}
+        onMouseMove={(e) =>
+          set(
+            Math.round(
+              ((period - 1) *
+                (e.clientX - e.currentTarget.getBoundingClientRect().left)) /
+                e.currentTarget.clientWidth,
+            ),
+          )
+        }
+      >
+        <svg viewBox="0 0 300 105" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="fill" x2="0" y2="1">
+              <stop stopColor="#306bff" stopOpacity=".23" />
+              <stop offset="100%" stopColor="#306bff" stopOpacity=".01" />
+            </linearGradient>
+          </defs>
+          {[12, 53, 95].map((y) => (
+            <path
+              key={y}
+              d={"M0 " + y + "h300"}
+              stroke="#ddd"
+              strokeDasharray="3 4"
+            />
+          ))}
+          <path d={path + " L300 105 H0Z"} fill="url(#fill)" />
+          <path d={path} fill="none" stroke="#245cf4" strokeWidth="2.5" />
+          {points.map(
+            ([x, y], j) =>
+              (j === period - 1 || hover === j) && (
+                <circle
+                  key={j}
+                  cx={x}
+                  cy={y}
+                  r="4.5"
+                  stroke="white"
+                  strokeWidth="2"
+                  fill="#245cf4"
+                />
+              ),
+          )}
+        </svg>
+        {days[hover] && (
+          <b className="tip">
+            {date(days[hover])} ·{" "}
+            {list.some(
+              (i) =>
+                i.metric?.at >= days[hover] && i.metric.at < days[hover] + day,
+            )
+              ? fmt(values[hover])
+              : "Sem medição"}
+          </b>
+        )}
+        <div className="between">
+          {[0, 2, 4, 6].map((j) => (
+            <small key={j}>
+              {date(days[Math.round((j * (period - 1)) / 6)]).replace(
+                " de ",
+                " ",
+              )}
+            </small>
+          ))}
+        </div>
+      </div>
+      {[
+        ["Posts medidos", s.count],
+        ["Criadores", s.people],
+        ["CPM efetivo", money(s.cpm)],
+      ].map(([t, v]) => (
+        <button
+          key={t}
+          className="stat"
+          onClick={() => go("/resultados?status=Medidos&dias=" + period)}
+        >
+          {t}
+          <b>{v}</b>
+        </button>
+      ))}
+      <button className="blue more" onClick={() => go("/resultados")}>
+        Ver resultados <ArrowRight size={16} />
+      </button>
+    </section>
+  );
+}
+function Budget({ c }) {
+  let a = (c ? items(c) : I).filter(live),
+    total = T
+      ? sum(c ? [c] : C.filter((x) => x.state !== "Rascunho"), (x) => x.budget)
+      : sum(a, (x) => x.cap),
+    reserved = sum(a, (x) => Math.max(x.cap, x.change?.terms?.cap || 0)),
+    paid = sum(a, (x) => x.amount || 0);
+  return (
+    <section className="card budget">
+      <svg
+        className="ribbon"
+        aria-hidden="true"
+        viewBox="0 0 360 160"
+        preserveAspectRatio="none"
+      >
+        {Array.from({ length: 38 }, (_, j) => (
+          <path
+            key={j}
+            d={`M 35 ${130 + j * 1.2} C 160 ${150 - j * 1.3} 205 ${-38 + j * 3.1} 272 ${53 + j * 1.5} S 360 ${115 - j * 4.6} 420 ${-40 + j * 1.4}`}
+          />
+        ))}
+      </svg>
+      <div className="between">
+        <h2>
+          <Wallet />
+          {T ? "Orçamento" : "Meus cachês"}
+        </h2>
+        <button
+          title="Ver cachês"
+          onClick={() =>
+            go(c ? "/campanhas/" + c.id + "?aba=Cachês" : "/caches")
+          }
+        >
+          <ArrowUpRight />
+        </button>
+      </div>
+      <small>{T ? "Total em campanhas" : "Máximo previsto"}</small>
+      <div className="number">{money(total)}</div>
+      <div className="bar">
+        <span style={{ width: (100 * reserved) / (total || 1) + "%" }}>
+          <b style={{ width: (100 * paid) / (reserved || 1) + "%" }} />
+        </span>
+      </div>
+      {[
+        ["Apurado", paid],
+        ["Reservado", reserved - paid],
+        ...(T ? [["Disponível", total - reserved]] : []),
+      ].map(([t, v], j) => (
+        <div className={"stat dot d" + j} key={t}>
+          {t}
+          <b>{money(v)}</b>
+        </div>
+      ))}
+    </section>
+  );
+}
+function Tabs({ tabs }) {
+  return (
+    <div className="tabs">
+      {tabs.map((t) => (
+        <button
+          className={(q.aba || tabs[0]) === t ? "on" : ""}
+          key={t}
+          aria-current={(q.aba || tabs[0]) === t ? "page" : undefined}
+          onClick={() =>
+            go(
+              location.pathname +
+                "?" +
+                new URLSearchParams({
+                  ...(q.view ? { view: q.view } : {}),
+                  aba: t,
+                }),
+            )
+          }
+        >
+          {t}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Campaigns() {
+  let tabs = T
+    ? [
+        "Todas",
+        "Rascunho",
+        "Aberta",
+        "Pausada",
+        "Em apuração",
+        "Encerrada",
+        "Cancelada",
+        "Agenda",
+      ]
+    : ["Todas", "Convites", "Em andamento", "Encerrada", "Agenda"];
+  return (
+    <>
+      <Title title={q.view === "list" ? "Minhas campanhas" : "Campanhas"}>
+        <New />
+      </Title>
+      {q.view === "list" && <Tabs tabs={tabs} />}
+      {q.view === "list" && q.aba === "Agenda" ? (
+        <Planner embedded />
+      ) : (
+        <Catalog
+          list={C.filter(
+            (c) =>
+              q.view !== "list" ||
+              !q.aba ||
+              q.aba === "Todas" ||
+              c.state === q.aba ||
+              (q.aba === "Convites" && items(c).some((i) => !active(i))) ||
+              (q.aba === "Em andamento" &&
+                items(c).some(active) &&
+                c.state !== "Encerrada"),
+          )}
+        />
+      )}
+    </>
+  );
+}
+function Campaign({ c }) {
+  let list = items(c),
+    r = list.filter(review);
+  if (!T) return list.map((i) => <Work key={i.id} i={i} />);
+  return (
+    <>
+      <button
+        className="back"
+        onClick={() =>
+          history.state?.from ? history.back() : go("/campanhas")
+        }
+      >
+        <ArrowLeft /> Campanhas
+      </button>
+      <div className="line hero">
+        <Cover c={c} />
+        <div className="grow">
+          <h1>{c.name}</h1>
+          <small>
+            {art(c).name} · {c.state} · Até {date(c.due)}
+          </small>
+        </div>
+        {c.state === "Rascunho" ? (
+          <button className="primary" onClick={() => show("Nova campanha", c)}>
+            Editar rascunho
+          </button>
+        ) : (
+          <>
+            {open(c) && (
+              <button
+                className="primary"
+                onClick={() => show("Convidar", { c })}
+              >
+                <Plus />
+                Convidar
+              </button>
+            )}
+            {!["Cancelada", "Encerrada"].includes(c.state) && (
+              <button
+                className="outline"
+                aria-label="Alterar campanha"
+                onClick={() => show("Situação", c)}
+              >
+                <Ellipsis />
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {!!r.length && (
+        <button className="task" onClick={() => show("Entrega", r[0])}>
+          {r.length} em revisão{" "}
+          <span className="blue">
+            Revisar próxima <ArrowRight />
+          </span>
+        </button>
+      )}
+      <Tabs
+        tabs={["Visão geral", "Criadores", "Entregas", "Resultados", "Cachês"]}
+      />
+      {!q.aba || q.aba === "Visão geral" ? (
+        <div className="grid">
+          <div className="card">
+            <h2>Briefing</h2>
+            {c.audio && <Player c={c} />}
+            <Terms c={c} />
+          </div>
+          <Budget c={c} />
+        </div>
+      ) : (
+        <List kind={q.aba} list={list} embedded />
+      )}
+    </>
+  );
+}
+function csv(a) {
+  let lines = [
+    [
+      "Artista",
+      "Campanha",
+      "Peça",
+      "Versão",
+      "Criador",
+      "Rede",
+      "Formato",
+      "Trecho",
+      "URL",
+      "Data UTC",
+      "Status",
+      "Origem",
+      "Captura UTC",
+      "Views",
+      "Curtidas",
+      "Comentários",
+      "Compartilhamentos",
+      "Salvamentos",
+      "Base R$",
+      "Variável R$",
+      "Teto R$",
+      "Apurado R$",
+      "Pendência",
+    ],
+    ...a.map((i) => {
+      let c = camp(i),
+        m = i.metric;
+      return [
+        art(c).name,
+        c.name,
+        i.piece || i.id,
+        i.version || 1,
+        i.handle,
+        i.type === "Reel" ? "Instagram" : i.type,
+        i.type,
+        c.from + "–" + c.to,
+        i.url,
+        i.published && i.url ? new Date(i.published).toISOString() : "",
+        i.status,
+        m ? "Captura" : "",
+        m && new Date(m.at).toISOString(),
+        m?.views,
+        m?.likes,
+        m?.comments,
+        m?.shares,
+        m?.saves,
+        c.base / 100,
+        i.amount != null ? (i.amount - c.base) / 100 : "",
+        c.cap / 100,
+        i.amount != null ? i.amount / 100 : "",
+        status(i),
+      ];
+    }),
+  ];
+  let el = document.createElement("a");
+  el.href = URL.createObjectURL(
+    new Blob(
+      [
+        "\ufeff" +
+          lines
+            .map((row) =>
+              row
+                .map(
+                  (v) =>
+                    '"' +
+                    String(v ?? "")
+                      .replace(/^([\s]*[=+@-])/, "'$1")
+                      .replaceAll('"', '""') +
+                    '"',
+                )
+                .join(";"),
+            )
+            .join("\r\n"),
+      ],
+      { type: "text/csv" },
+    ),
+  );
+  el.download = "louder.csv";
+  el.click();
+  setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+}
+function Trend({ list, days, select }) {
+  const end = stamp(local(Date.now()).slice(0, 10) + "T00:00") + day;
+  const metrics = list.filter((i) => i.metric?.at);
+  const span =
+    days ||
+    Math.max(7, ...metrics.map((i) => Math.ceil((end - i.metric.at) / day)));
+  const width = Math.ceil(span / 13);
+  const bars = Array.from({ length: Math.ceil(span / width) }, (_, j) => {
+    const from = end - (span - j * width) * day,
+      to = Math.min(end, from + width * day);
+    const entries = metrics.filter(
+      (i) => i.metric.at >= from && i.metric.at < to,
+    );
+    return { from, to, views: stats(entries).views, count: entries.length };
+  });
+  const max = Math.max(1, ...bars.map((b) => b.views));
+  return (
+    <section className="trend">
+      <h2>Visualizações por data de medição</h2>
+      <div>
+        {bars.map((b) => (
+          <button
+            key={b.from}
+            aria-label={date(b.from) + " · " + fmt(b.views) + " visualizações"}
+            onClick={() => select(b)}
+          >
+            <span>
+              {date(b.from)} – {date(b.to - day)}
+              <br />
+              {fmt(b.views)} views · {b.count} posts
+            </span>
+            <i style={{ height: (100 * b.views) / max + "%" }} />
+            <small>{date(b.from)}</small>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+function List({ kind, list, embedded }) {
+  const [interval, pickInterval] = state(null);
+  const [order, sort] = state(kind === "Entregas" ? "Mais recentes" : "Prazo");
+  const days =
+    kind === "Resultados" && !embedded && q.dias === undefined && !q.status
+      ? 90
+      : [7, 14, 30, 90, 365].includes(Number(q.dias))
+        ? Number(q.dias)
+        : 0;
+  const start =
+    stamp(local(Date.now()).slice(0, 10) + "T00:00") - (days - 1) * day;
+
+  const query = q.busca || "",
+    creators = kind === "Criadores",
+    results = kind === "Resultados",
+    pay = kind === "Cachês";
+  let all = list
+    .filter((i) => creators || active(i))
+    .filter((i) => !results || !days || (i.metric?.at || i.due) >= start);
+  effect(() => pickInterval(null), [days, kind]);
+  let a = all
+    .filter(
+      (i) =>
+        !interval ||
+        (i.metric?.at >= interval.from && i.metric.at < interval.to),
+    )
+    .filter(
+      (i) =>
+        (!q.rede || i.type === q.rede) &&
+        (!q.ate || i.due <= stamp(q.ate + "T23:59") + 59999) &&
+        (!filters[q.status] || filters[q.status](i)) &&
+        [i.handle, i.name, camp(i).name, i.type, camp(i).owner, status(i)]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    )
+    .sort((a, b) =>
+      order === "Mais recentes"
+        ? (b.history?.at(-1)?.at || 0) - (a.history?.at(-1)?.at || 0)
+        : order === "Mais views"
+          ? (b.metric?.views || 0) - (a.metric?.views || 0)
+          : a.due - b.due,
+    );
+  const paid = all.filter((i) => i.paid && (!days || i.paid >= start));
+  let s = stats(all),
+    filter = (t) =>
+      go(
+        location.pathname +
+          "?" +
+          new URLSearchParams({
+            ...q,
+            ...(results && !embedded ? { dias: days || "" } : {}),
+            status: t,
+          }),
+      );
+  return (
+    <>
+      {!embedded && <Title title={kind} />}
+      {!embedded && (results || pay) && (
+        <>
+          <OverviewTabs />
+          <div className="between period">
+            <span>
+              {pay
+                ? "Pagamentos externos registrados no período"
+                : "Desempenho das publicações"}
+            </span>
+            <div className="segments">
+              {[
+                [7, "7 dias"],
+                [30, "30 dias"],
+                [90, "90 dias"],
+                [365, "1 ano"],
+                [0, "Tudo"],
+              ].map(([d, t]) => (
+                <button
+                  key={d}
+                  aria-pressed={days === d}
+                  onClick={() =>
+                    go(
+                      location.pathname +
+                        "?" +
+                        new URLSearchParams({ ...q, dias: d || "" }),
+                    )
+                  }
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      {pay && !embedded && (
+        <div className="budget earnings">
+          <div>
+            <small>Pagamentos registrados</small>
+            <h2>{money(sum(paid, (i) => i.amount || 0))}</h2>
+            <small>{paid.length} pagamentos no período</small>
+          </div>
+          <div>
+            <small>Em aberto · todos os períodos</small>
+            <h2>
+              {money(
+                sum(
+                  all.filter((i) => !i.paid),
+                  (i) => i.amount || 0,
+                ),
+              )}
+            </h2>
+            <small>Valores apurados</small>
+          </div>
+          <button className="primary" onClick={() => filter("A pagar")}>
+            Ver pendentes
+          </button>
+        </div>
+      )}
+      {results && (
+        <>
+          <div className="summary">
+            {[
+              [
+                Clapperboard,
+                "Posts",
+                s.posts,
+                "Posts",
+                s.people + " criadores",
+              ],
+              [
+                Eye,
+                "Views D+7",
+                s.count ? fmt(s.views) : "—",
+                "Medidos",
+                s.count + " medidos",
+              ],
+              [
+                ChartColumn,
+                "Cobertura",
+                s.posts ? fmt((100 * s.count) / s.posts) + "%" : "—",
+                "Medição pendente",
+                s.posts - s.count + " pendentes",
+              ],
+              [Wallet, "CPM", money(s.cpm), "Medidos", "Custo por mil"],
+            ].map(([Icon, t, v, f, n]) => (
+              <button key={t} onClick={() => filter(f)}>
+                <small>
+                  <Icon size={16} />
+                  {t}
+                </small>
+                <h2>{v}</h2>
+                <small>{n}</small>
+              </button>
+            ))}
+          </div>
+          {!embedded && (
+            <Trend
+              list={all}
+              days={days}
+              select={(b) => {
+                pickInterval(b);
+                document
+                  .querySelector(".tools")
+                  ?.scrollIntoView({ block: "center", behavior: "instant" });
+              }}
+            />
+          )}
+          <div className="reportbar">
+            <button onClick={() => filter("UGC")}>
+              {s.files} arquivos UGC
+            </button>
+            <b>
+              {s.count} de {s.posts} posts medidos
+            </b>
+            <span>Custo apurado · {money(sum(all, (i) => i.amount || 0))}</span>
+            <span>
+              Posts medidos ·{" "}
+              {money(
+                sum(
+                  all.filter((i) => i.metric),
+                  (i) => i.amount || 0,
+                ),
+              )}
+            </span>
+          </div>
+          {["Reel", "TikTok"].map((t) => {
+            let n = stats(all.filter((i) => i.type === t));
+            return (
+              n.posts > 0 && (
+                <button key={t} className="task wrap" onClick={() => filter(t)}>
+                  <b>{t}</b> {n.count}/{n.posts} medidos ·{" "}
+                  {n.count ? fmt(n.views) : "—"} views · CPM {money(n.cpm)} ·
+                  Interações {n.eng == null ? "—" : fmt(n.eng) + "%"}{" "}
+                  <ChevronRight />
+                </button>
+              )
+            );
+          })}
+        </>
+      )}
+      {pay && embedded && <Budget c={C.find((c) => c.id === route[1])} />}
+      {pay && !embedded && (
+        <details className="budgetDetails">
+          <summary>Orçamento e reservas</summary>
+          <Budget />
+        </details>
+      )}
+      <div className="actions tools">
+        <label className="findDelivery">
+          <Search size={16} />
+          <input
+            aria-label="Buscar criador, faixa ou responsável"
+            placeholder="Buscar criador, faixa ou responsável"
+            value={query}
+            onChange={(e) => {
+              q.busca = e.target.value;
+              history.replaceState(
+                history.state,
+                "",
+                "?" + new URLSearchParams(q),
+              );
+              draw();
+            }}
+          />
+        </label>
+        <select
+          aria-label="Filtrar entregas"
+          value={q.status || ""}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="">Todos</option>
+          {Object.keys(filters).map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+        <button className="outline" onClick={() => show("Filtros")}>
+          <SlidersHorizontal size={16} />
+          Filtros{q.ate || q.rede ? " •" : ""}
+        </button>
+        <select
+          aria-label="Ordenação"
+          value={order}
+          onChange={(e) => sort(e.target.value)}
+        >
+          {["Prazo", "Mais recentes", "Mais views"].map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+        {D.owner && (
+          <button className="outline" onClick={() => csv(a)}>
+            <Download /> CSV
+          </button>
+        )}
+      </div>
+      {interval && (
+        <button className="chip" onClick={() => pickInterval(null)}>
+          {date(interval.from)} – {date(interval.to - day)} <X size={14} />
+        </button>
+      )}
+      <small className="count">
+        {a.length} {a.length === 1 ? "entrega" : "entregas"}
+      </small>
+      <div className="card rows">
+        {a.length ? (
+          a.map((i) => (
+            <button
+              className="line entry"
+              key={i.id}
+              onClick={() =>
+                T
+                  ? show("Entrega", { ...i, queue: a.map((x) => x.id) })
+                  : go("/convite/" + D.org + "/" + i.id)
+              }
+            >
+              <Avatar p={i} />
+              <div className="grow">
+                <b>{i.handle}</b>
+                <small>
+                  {camp(i).name} · {i.type}
+                </small>
+              </div>
+              <div>
+                <b>
+                  {pay
+                    ? money(i.amount ?? i.cap)
+                    : results
+                      ? i.metric
+                        ? fmt(i.metric.views) + " views"
+                        : "—"
+                      : creators
+                        ? i.state
+                        : late(i)
+                          ? "Em atraso"
+                          : status(i)}
+                </b>
+                <small>
+                  {pay
+                    ? status(i) + " · " + date(camp(i).pay)
+                    : results
+                      ? status(i)
+                      : date(i.due)}
+                </small>
+              </div>
+              <ChevronRight />
+            </button>
+          ))
+        ) : (
+          <Empty>
+            <Clapperboard size={40} />
+            <b>Nenhuma entrega encontrada</b>
+            <small>Confira os filtros e os convites da campanha.</small>
+            <button
+              className="outline"
+              onClick={() => {
+                pickInterval(null);
+                go(location.pathname + (embedded ? "?aba=" + kind : ""));
+              }}
+            >
+              Limpar filtros
+            </button>
+          </Empty>
+        )}
+      </div>
+    </>
+  );
+}
+function Player({ c, i, mini = false, onReady = () => {} }) {
+  let ref = useRef(),
+    [mode, set] = state("Carregando"),
+    [pos, seek] = state(c.from),
+    [wave, peaks] = state([]);
+  effect(() => {
+    let abort = new AbortController();
+    async function drawAudio() {
+      const context = new OfflineAudioContext(1, 1, 8000);
+      const result = await fetch(c.audio, { signal: abort.signal });
+      if (!result.ok) return;
+      const buffer = await context.decodeAudioData(await result.arrayBuffer());
+      const samples = buffer
+        .getChannelData(0)
+        .subarray(c.from * buffer.sampleRate, c.to * buffer.sampleRate);
+      let rms = Array.from({ length: 75 }, (_, j) => {
+        let power = 0,
+          a = Math.floor((samples.length * j) / 75),
+          b = Math.floor((samples.length * (j + 1)) / 75);
+        for (let n = a; n < b; n++) power += samples[n] * samples[n];
+        return Math.sqrt(power / Math.max(b - a, 1));
+      });
+      const max = Math.max(...rms, 0.001);
+      if (!abort.signal.aborted) peaks(rms.map((n) => 3 + (30 * n) / max));
+    }
+    drawAudio().catch(() => {});
+    return () => abort.abort();
+  }, [c.audio, c.from, c.to]);
+  effect(() => {
+    if (mode !== "Tocando") return;
+    let raf;
+    function tick() {
+      const a = ref.current;
+      if (!a || a.paused) return;
+      if (a.currentTime >= c.to) {
+        a.pause();
+        a.currentTime = c.from;
+        seek(c.from);
+        return;
+      }
+      seek(a.currentTime);
+      raf = requestAnimationFrame(tick);
+    }
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [mode, c.to, c.from]);
+  effect(() => {
+    if (i) event("Abertura", i);
+    const node = ref.current;
+    return () => node?.pause();
+  }, []);
+  let name =
+    mode === "Tocando"
+      ? "Pausar"
+      : mode === "Erro"
+        ? "Tentar novamente"
+        : mode === "Carregando"
+          ? mode
+          : "Ouvir " + (c.to - c.from) + " s";
+  return (
+    <div className={"player" + (mini ? " compactPlayer" : "")}>
+      <audio
+        ref={ref}
+        src={c.audio}
+        preload="metadata"
+        onPlay={(e) =>
+          document.querySelectorAll("audio").forEach((a) => {
+            if (a !== e.target) a.pause();
+          })
+        }
+        onLoadedMetadata={(e) => {
+          if (!Number.isFinite(e.target.duration) || e.target.duration < c.to) {
+            set("Erro");
+            return;
+          }
+          set("Pronto");
+          onReady(true);
+        }}
+        onError={() => {
+          set("Erro");
+          onReady(false);
+          if (i) event("Falha", i);
+        }}
+        onTimeUpdate={(e) => {
+          let a = e.target;
+          if (a.currentTime >= c.to) {
+            a.pause();
+            a.currentTime = c.from;
+          }
+          seek(a.currentTime);
+        }}
+        onPause={() =>
+          set((current) => (current === "Erro" ? current : "Pronto"))
+        }
+      />
+      <button
+        disabled={mode === "Carregando"}
+        aria-label={name + " " + c.name}
+        onClick={async () => {
+          let a = ref.current;
+          if (mode === "Erro") {
+            set("Carregando");
+            a.load();
+            return;
+          }
+          if (!a.paused) return a.pause();
+          a.currentTime = Math.max(c.from, pos);
+          try {
+            await a.play();
+            set("Tocando");
+            if (i) event("Ouvir", i);
+          } catch {
+            set("Erro");
+            onReady(false);
+          }
+        }}
+      >
+        {mode === "Tocando" ? (
+          <Pause />
+        ) : (
+          mode !== "Carregando" && <Play fill="currentColor" />
+        )}
+        {mini && mode === "Carregando" ? (
+          <span className="loader" />
+        ) : (
+          (!mini || mode === "Erro") && name
+        )}
+      </button>
+      <div className="soundTrack">
+        <svg viewBox="0 0 300 36" preserveAspectRatio="none" aria-hidden="true">
+          {Array.from({ length: 75 }, (_, j) => {
+            let h = wave[j] || 4;
+            return (
+              <rect
+                key={j}
+                x={j * 4}
+                y={18 - h / 2}
+                width="2.4"
+                height={h}
+                rx="1.2"
+                opacity={j / 75 <= (pos - c.from) / (c.to - c.from) ? 1 : 0.54}
+              />
+            );
+          })}
+        </svg>
+        <input
+          type="range"
+          min={c.from}
+          max={c.to}
+          step=".1"
+          aria-label="Posição do áudio"
+          value={pos}
+          onChange={(e) => {
+            seek(+e.target.value);
+            ref.current.currentTime = +e.target.value;
+          }}
+        />
+      </div>
+      <small>
+        {mini ? (
+          new Date(Math.ceil(Math.max(0, c.to - Math.max(c.from, pos))) * 1000)
+            .toISOString()
+            .slice(14, 19)
+        ) : (
+          <>
+            {[Math.max(c.from, Math.floor(pos)), c.to]
+              .map((t) => new Date(t * 1000).toISOString().slice(14, 19))
+              .join(" – ")}
+          </>
+        )}
+      </small>
+    </div>
+  );
+}
+function Terms({ c }) {
+  return (
+    <div className="terms">
+      <b>
+        {c.goal} · {c.version}
+      </b>
+      <p>{c.rules}</p>
+      <p>
+        {c.rounds ?? 2} rodadas de ajustes · Tolerância de {c.tolerance ?? 1} s
+        no trecho.{" "}
+        {!post(c) &&
+          "Licença por " + (c.licenseDays || 30) + " dias após a aprovação."}
+      </p>
+      <b>Direitos de uso</b>
+      <p>{c.rights}</p>
+      <b>Pagamento externo até {time(c.pay)}</b>
+      <p>
+        {c.cancel} A Louder registra o acordo. O pagamento é feito entre as
+        partes.
+      </p>
+      <p>
+        {c.preview ? "Prévia obrigatória. " : ""}Publicação de {time(c.start)} a{" "}
+        {time(c.due)} (Brasília).{" "}
+        {post(c) &&
+          "Envie a captura de métricas orgânicas entre 168 e 192 horas após publicar."}
+      </p>
+      {!!c.rate && (
+        <details>
+          <summary>Como é calculado?</summary>Base {money(c.base)} +{" "}
+          {money(c.rate)} por mil views acima de {fmt(c.free)}. Teto de{" "}
+          {money(c.cap)}.
+          {[8000, 42500, 60000].map((v) => (
+            <p key={v}>
+              {fmt(v)} views → {money(cost(c, v))}
+            </p>
+          ))}
+        </details>
+      )}
+      {c.official && (
+        <a href={c.official} target="_blank" rel="noreferrer">
+          Abrir áudio oficial ↗
+        </a>
+      )}
+    </div>
+  );
+}
+function Work({ i, compact }) {
+  let c = camp(i),
+    [read, set] = state(false),
+    [ok, ready] = state(false);
+  return (
+    <div className={compact ? "card work" : "work proposal"}>
+      {!compact && (
+        <>
+          <div className="between proposalNav">
+            <button
+              onClick={() =>
+                history.state?.from ? history.back() : go("/campanhas")
+              }
+            >
+              <ArrowLeft />
+              Minhas campanhas
+            </button>
+            <button
+              aria-label="Minha conta"
+              className="account"
+              onClick={() => show("Conta")}
+            >
+              <Avatar p={{ name: D.profile?.name || D.user }} />
+              {D.profile?.name || D.user}
+              <ChevronDown size={14} />
+            </button>
+          </div>
+          <button
+            className="coverPlayer"
+            aria-label="Reproduzir ou pausar o trecho"
+            onClick={(e) =>
+              e.currentTarget
+                .closest(".proposal")
+                .querySelector(".player button")
+                ?.click()
+            }
+          >
+            <Poster c={c} />
+          </button>
+        </>
+      )}
+      <div className={compact ? "job" : "card job"}>
+        <div className="line">
+          <Cover c={c} />
+          <div>
+            <h2>{c.name}</h2>
+            <small>
+              {art(c).name} · {D.name}
+            </small>
+          </div>
+        </div>
+        <p>
+          1 {i.type === "UGC" ? "arquivo UGC" : i.type + " no seu perfil"} ·{" "}
+          {c.rate ? "Até " + money(c.cap) : money(c.base) + " fixos"}
+        </p>
+        <p>Prazo de entrega · {time(i.due)} (Brasília)</p>
+        {compact ? (
+          <button
+            className="primary"
+            onClick={() => go("/convite/" + D.org + "/" + i.id)}
+          >
+            {i.change
+              ? "Revisar alteração"
+              : due(i)
+                ? i.status === "Ajuste"
+                  ? "Corrigir entrega"
+                  : "Enviar link"
+                : pending(i) && !i.reading
+                  ? "Enviar dados"
+                  : active(i)
+                    ? status(i) + " · Ver trabalho"
+                    : "Revisar convite"}{" "}
+            <ArrowRight />
+          </button>
+        ) : (
+          <>
+            <Player c={c} i={i} onReady={ready} />
+            {(read || active(i)) && <Terms c={c} />}
+            {active(i) ? (
+              <Item i={i} />
+            ) : i.state === "Suspenso" ? (
+              <p>Convite suspenso para análise.</p>
+            ) : (
+              <>
+                <p>
+                  Convite válido até {time(i.expires)} · Contato cadastrado por{" "}
+                  {D.name}
+                </p>
+                {read ? (
+                  <Form
+                    submit={async (b) => {
+                      if (
+                        !D.profile &&
+                        !(await act(
+                          "profile",
+                          {
+                            ...b,
+                            network: i.type,
+                            mode: post(i) ? "Influencer" : "UGC",
+                          },
+                          () => {},
+                          "",
+                        ))
+                      )
+                        return;
+                      await act(
+                        "accept",
+                        { ...b, id: i.id, rev: i.rev },
+                        () => {},
+                        "Convite aceito",
+                      );
+                    }}
+                  >
+                    <F
+                      name="name"
+                      title="Seu nome"
+                      value={D.profile?.name || i.name}
+                    />
+                    <F
+                      name="handle"
+                      title="Confirmar perfil"
+                      value={i.handle}
+                    />
+                    <F
+                      name="adult"
+                      type="checkbox"
+                      title="Tenho 18 anos ou mais e aceito as condições e direitos de uso."
+                    />
+                    <button disabled={!ok} className="primary">
+                      Aceitar convite
+                    </button>
+                  </Form>
+                ) : (
+                  <button
+                    className="primary sticky"
+                    onClick={() => {
+                      set(true);
+                      event("Revisar", i);
+                    }}
+                  >
+                    Revisar convite
+                  </button>
+                )}
+                <button
+                  className="outline"
+                  onClick={() => show("Recusar convite", i)}
+                >
+                  Recusar
+                </button>
+              </>
+            )}
+            <button onClick={() => show("Denunciar", i)}>
+              Denunciar problema
+            </button>
+            <button className="blue" onClick={() => go("/campanhas")}>
+              Minhas campanhas
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+function Item({ i }) {
+  let c = camp(i),
+    url = location.origin + "/convite/" + D.org + "/" + i.id,
+    preview = c.preview && !i.ready;
+  function update(a, b = {}, advance = false) {
+    return act(
+      a,
+      { ...b, id: i.id, rev: i.rev },
+      () => {
+        let next =
+          advance &&
+          (i.queue || items(c).map((i) => i.id))
+            .map((id) => I.find((x) => x.id === id))
+            .find((x) => x && review(x));
+        show(
+          next ? "Entrega" : null,
+          next ? { ...next, queue: i.queue } : null,
+        );
+      },
+      "Registrado • " + i.id.slice(0, 8),
+    );
+  }
+  return (
+    <div className="item">
+      <h2>
+        {i.handle} · {status(i)}
+      </h2>
+      <small>
+        {c.name} · {i.type} · {time(i.due)} (Brasília)
+      </small>
+      {T && (
+        <details>
+          <summary>Briefing e cachê · {money(c.cap)} máx.</summary>
+          <Terms c={c} />
+        </details>
+      )}
+      {T && live(i) && (
+        <div className="actions">
+          <button
+            className="outline"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(url);
+                event("Copiar", i);
+                toast("Link copiado");
+              } catch {
+                prompt("Link", url);
+              }
+            }}
+          >
+            <Copy />
+            Copiar link
+          </button>
+          <a
+            className="outline"
+            href={
+              "https://wa.me/?text=" +
+              encodeURIComponent(
+                "Oi! Confira a ação de " + c.name + " na Louder. " + url,
+              )
+            }
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => event("WhatsApp", i)}
+          >
+            WhatsApp ↗
+          </a>
+          {D.demo ? (
+            <button
+              className="blue"
+              onClick={() =>
+                login(
+                  {
+                    action: "switch",
+                    org: D.org,
+                    id: D.contacts.find((p) => p.email === i.email).id,
+                  },
+                  new URL(url).pathname,
+                )
+              }
+            >
+              Ver como criador
+            </button>
+          ) : (
+            <button onClick={() => update("remind")}>Lembrar por e-mail</button>
+          )}
+          {i.state === "Convite" && (
+            <button onClick={() => update("revoke")}>Revogar convite</button>
+          )}
+          {i.state === "Suspenso" && D.demo && (
+            <button onClick={() => update("resume")}>Reativar</button>
+          )}
+        </div>
+      )}
+      {active(i) && !checked(i) && (
+        <details open={!!i.change}>
+          <summary>
+            Acordo · versão {i.version || 1}
+            {i.change ? " · Resposta pendente" : ""}
+          </summary>
+          {i.change ? (
+            <div className="item">
+              <b>
+                {i.change.cancel
+                  ? "Pedido de cancelamento"
+                  : "Proposta de alteração"}
+              </b>
+              {i.change.reason}
+              {i.change.terms && (
+                <>
+                  <b>
+                    {money(i.change.terms.base)} fixos · teto{" "}
+                    {money(i.change.terms.cap)}
+                  </b>
+                  <Terms c={i.change.terms} />
+                </>
+              )}
+              {Boolean(T) !== i.change.team ? (
+                <div className="actions">
+                  <button
+                    className="primary"
+                    onClick={() => update("agreeChange")}
+                  >
+                    {i.change.cancel
+                      ? "Confirmar cancelamento"
+                      : "Aceitar novas condições"}
+                  </button>
+                  <button
+                    className="outline"
+                    onClick={() => update("denyChange")}
+                  >
+                    Recusar alteração
+                  </button>
+                </div>
+              ) : (
+                <p>
+                  Aguardando resposta da outra parte. O acordo atual segue
+                  válido.
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+              {T && (
+                <Form
+                  submit={(b) =>
+                    update("requestChange", {
+                      ...b,
+                      base: Math.round(100 * b.base),
+                      cap: c.cap,
+                      due: stamp(b.due),
+                    })
+                  }
+                >
+                  <F
+                    name="base"
+                    title="Novo valor fixo (R$)"
+                    type="number"
+                    step=".01"
+                    value={c.base / 100}
+                  />
+                  <F
+                    name="due"
+                    title="Novo prazo"
+                    type="datetime-local"
+                    value={local(i.due)}
+                  />
+                  <F
+                    name="rules"
+                    title="Briefing"
+                    type="textarea"
+                    value={c.rules}
+                  />
+                  <F
+                    name="rights"
+                    title="Uso"
+                    type="textarea"
+                    value={c.rights}
+                  />
+                  <F
+                    name="official"
+                    title="Áudio oficial"
+                    value={c.official}
+                    type="url"
+                  />
+                  <F name="reason" title="Motivo da mudança" />
+                  <button className="outline">Propor alteração</button>
+                </Form>
+              )}
+              <Form submit={(b) => update("requestCancel", b)}>
+                <F name="reason" title="Motivo do cancelamento" />
+                <button className="outline">Pedir cancelamento</button>
+              </Form>
+            </>
+          )}
+        </details>
+      )}
+      {i.history.map((h, j) => (
+        <div className="history" key={j}>
+          <small>
+            {time(h.at)} · {h.author}
+          </small>
+          {h.text}{" "}
+          {h.proposal?.terms && (
+            <details>
+              <summary>Conferir versão proposta</summary>
+              <Terms c={h.proposal.terms} />
+            </details>
+          )}
+          {h.url && (
+            <a href={h.url} target="_blank" rel="noreferrer">
+              Abrir link original ↗
+            </a>
+          )}
+          {h.file && (
+            <a href={h.file} target="_blank" rel="noreferrer">
+              Ver captura ↗
+            </a>
+          )}
+        </div>
+      ))}
+      {active(i) && (
+        <>
+          {!T && due(i) && (
+            <Form
+              submit={(b) =>
+                update("submit", { ...b, published: stamp(b.published) })
+              }
+            >
+              <F
+                title={
+                  preview
+                    ? "Link da prévia"
+                    : post(i)
+                      ? "Link do post"
+                      : "Link privado do arquivo"
+                }
+                name="url"
+                type="url"
+              />
+              {!preview && post(i) && (
+                <F
+                  name="published"
+                  title="Publicado em (Brasília)"
+                  type="datetime-local"
+                />
+              )}
+              <button className="primary">
+                {i.status === "Ajuste" ? "Reenviar" : "Enviar link"}
+              </button>
+            </Form>
+          )}
+          {review(i) &&
+            (T ? (
+              <>
+                <Form submit={(b) => update("approve", b, true)}>
+                  <F
+                    title="Conferi o acesso, a conta, o conteúdo, o áudio, a publicidade, os direitos e o prazo."
+                    name="confirm"
+                    type="checkbox"
+                  />
+                  <button className="primary">Aprovar e avançar</button>
+                </Form>
+                <details>
+                  <summary>Pedir ajuste</summary>
+                  <Form
+                    submit={(b) =>
+                      update("adjust", { ...b, due: stamp(b.due) })
+                    }
+                  >
+                    <F name="reason" title="Motivo" />
+                    <F
+                      name="due"
+                      title="Novo prazo (Brasília)"
+                      type="datetime-local"
+                    />
+                    <button className="outline">Pedir ajuste</button>
+                  </Form>
+                </details>
+              </>
+            ) : (
+              <p>Aguardando revisão da equipe.</p>
+            ))}
+          {pending(i) && (
+            <>
+              <p>
+                Coleta D+7 · {time(i.published + 7 * day)} a{" "}
+                {time(i.published + 8 * day)} (Brasília)
+              </p>
+              {i.early ? (
+                <small>
+                  D+1 · {fmt(i.early.views)} views preliminares em{" "}
+                  {time(i.early.at)}
+                </small>
+              ) : (
+                !T &&
+                !i.reading &&
+                Date.now() < i.published + 7 * day && (
+                  <details>
+                    <summary>Registrar leitura preliminar D+1</summary>
+                    <Form
+                      submit={(b) =>
+                        update("early", {
+                          views: +b.initial,
+                          at: stamp(b.initialAt),
+                        })
+                      }
+                    >
+                      <F
+                        type="number"
+                        title="Views preliminares"
+                        name="initial"
+                      />
+                      <F
+                        type="datetime-local"
+                        title="Data da leitura"
+                        name="initialAt"
+                      />
+                      <button className="primary">Salvar leitura</button>
+                    </Form>
+                  </details>
+                )
+              )}
+              {i.reading ? (
+                <>
+                  <p>
+                    Aguardando conferência · {fmt(i.reading.views)} views ·{" "}
+                    {i.reading.likes} curtidas · {i.reading.comments}{" "}
+                    comentários · {time(i.reading.at)}
+                  </p>
+                  {T && (
+                    <>
+                      <Form submit={(b) => update("validate", b)}>
+                        {(i.reading.outside ||
+                          i.early?.views > i.reading.views) && (
+                          <F
+                            name="reason"
+                            title="Justifique a exceção de prazo ou a queda na contagem"
+                          />
+                        )}
+                        <F
+                          name="confirm"
+                          type="checkbox"
+                          title="Conferi a captura e o tráfego orgânico"
+                        />
+                        <button className="primary">Validar dados</button>
+                      </Form>
+                      <Form submit={(b) => update("reject", b)}>
+                        <F name="reason" title="Motivo da devolução" />
+                        <button className="outline">
+                          Solicitar nova captura
+                        </button>
+                      </Form>
+                    </>
+                  )}
+                </>
+              ) : (
+                !T && (
+                  <Form
+                    submit={async (b) =>
+                      update("metrics", {
+                        at: stamp(b.at),
+                        views: +b.views,
+                        likes: +b.likes,
+                        comments: +b.comments,
+                        shares: b.shares ? +b.shares : null,
+                        saves: b.saves ? +b.saves : null,
+                        file: await upload(b.file),
+                      })
+                    }
+                  >
+                    <F
+                      type="datetime-local"
+                      title="Data da captura"
+                      name="at"
+                    />
+                    {["Views", "Likes", "Comments"].map((v, j) => (
+                      <F
+                        key={v}
+                        name={v.toLowerCase()}
+                        title={
+                          [
+                            "Visualizações orgânicas",
+                            "Curtidas",
+                            "Comentários",
+                          ][j]
+                        }
+                        type="number"
+                      />
+                    ))}
+                    <div className="pair">
+                      <F
+                        name="shares"
+                        title="Compartilhamentos"
+                        type="number"
+                        optional
+                      />
+                      <F
+                        name="saves"
+                        title="Salvamentos"
+                        type="number"
+                        optional
+                      />
+                    </div>
+                    <F
+                      name="file"
+                      type="file"
+                      title="Captura do post • recorte dados alheios"
+                    />
+                    <button className="primary">Enviar dados</button>
+                  </Form>
+                )
+              )}
+            </>
+          )}
+          {i.metric && (
+            <p>
+              {fmt(i.metric.views)} views · {time(i.metric.at)} · D+7 conferido
+            </p>
+          )}
+          {checked(i) && (
+            <>
+              <h2>Apurado · {money(i.amount)}</h2>
+              {i.licenseEnd && (
+                <small>Direitos válidos até {time(i.licenseEnd)}</small>
+              )}
+              {i.calculated && (
+                <small>Contestação até {time(i.calculated + 2 * day)}</small>
+              )}
+              <small>Vencimento externo · {time(c.pay)}</small>
+              {i.dispute ? (
+                <>
+                  <p>{i.dispute}</p>
+                  {T && (
+                    <Form submit={(b) => update("resolve", b)}>
+                      <F name="reason" title="Resolução acordada" />
+                      <button className="primary">Registrar resolução</button>
+                    </Form>
+                  )}
+                </>
+              ) : (
+                !i.received && (
+                  <>
+                    {T && !i.paid && i.amount != null && (
+                      <button
+                        className="primary"
+                        onClick={() => update("paid")}
+                      >
+                        Registrar pagamento externo
+                      </button>
+                    )}
+                    {!T && (
+                      <>
+                        {i.paid && (
+                          <button
+                            className="primary"
+                            onClick={() => update("receive")}
+                          >
+                            Confirmar recebimento
+                          </button>
+                        )}
+                        <details>
+                          <summary>Contestar</summary>
+                          <Form submit={(b) => update("dispute", b)}>
+                            <F name="reason" title="Motivo" />
+                            <button className="outline">
+                              Abrir contestação
+                            </button>
+                          </Form>
+                        </details>
+                      </>
+                    )}
+                  </>
+                )
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+async function upload(file) {
+  let form = new FormData();
+  form.append("file", file);
+  return (await api("file", form)).url;
+}
+function Form({ children, submit }) {
+  let [busy, set] = state(false);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        set(true);
+        try {
+          await submit(Object.fromEntries(new FormData(e.target)));
+        } catch (e) {
+          toast(e.message);
+        } finally {
+          set(false);
+        }
+      }}
+    >
+      <fieldset disabled={busy}>{children}</fieldset>
+    </form>
+  );
+}
+function F({ title, name, type = "text", value, optional, options, ...props }) {
+  let p = { name, required: !optional, defaultValue: value, ...props };
+  return (
+    <label className={type === "checkbox" ? "check" : ""}>
+      {type !== "checkbox" && title}
+      {options ? (
+        <select {...p}>
+          {options.map((v) =>
+            Array.isArray(v) ? (
+              <option key={v[0]} value={v[0]}>
+                {v[1]}
+              </option>
+            ) : (
+              <option key={v}>{v}</option>
+            ),
+          )}
+        </select>
+      ) : type === "textarea" ? (
+        <textarea {...p} />
+      ) : (
+        <input type={type} min={type === "number" ? 0 : undefined} {...p} />
+      )}
+      {type === "checkbox" && title}
+    </label>
+  );
+}
+function Login() {
+  let [sent, set] = state(false),
+    [email, mail] = state(""),
+    [pin, code] = state(""),
+    p = route[0] === "convite" ? preview : null;
+  return (
+    <div className="login authPanel">
+      <Logo />
+      {p && (
+        <>
+          <h1>{p.name}</h1>
+          <p>
+            {p.artist} · {p.office} · 1 {p.type}
+          </p>
+          <p>
+            {date(p.start)} – {time(p.due)} · Brasília
+          </p>
+        </>
+      )}
+      {route[0] === "convite" && !p ? (
+        <>
+          <p>
+            O convite expirou ou está indisponível. Solicite um novo link à
+            equipe que enviou a proposta.
+          </p>
+          <button className="outline" onClick={() => go("/campanhas")}>
+            Minhas campanhas
+          </button>
+        </>
+      ) : D.setup ? (
+        <Form submit={(b) => act("setup", b, () => go("/"))}>
+          <F name="user" title="Seu nome" />
+          <F name="name" title="Escritório ou artista independente" />
+          <button className="primary">Criar escritório</button>
+        </Form>
+      ) : (
+        <>
+          <h2>
+            {route[0] === "convite"
+              ? "Acesse com o e-mail convidado"
+              : "Entre para continuar"}
+          </h2>
+          <p className="authIntro">
+            {sent
+              ? "Confira o código enviado para o seu e-mail."
+              : "Use seu e-mail para receber um código de acesso ou explore a demonstração com dados fictícios."}
+          </p>
+          {!sent && !p && (
+            <>
+              <button
+                className="outline"
+                onClick={() => login({ action: "demo" })}
+              >
+                <Building2 /> Explorar como escritório
+              </button>
+              <button
+                className="outline"
+                onClick={async () => {
+                  try {
+                    const { org } = await api("login", { action: "demo" });
+                    const demo = await api("state");
+                    const person =
+                      demo.items.find((i) => i.state === "Convite") ||
+                      demo.items[0];
+                    await login({
+                      action: "switch",
+                      org,
+                      id: demo.contacts.find((p) => p.email === person.email)
+                        .id,
+                    });
+                  } catch (e) {
+                    toast(e.message);
+                  }
+                }}
+              >
+                <UserRound /> Explorar como criador
+              </button>
+              <div className="authDivider">OU</div>
+            </>
+          )}
+          <Form
+            submit={async (b) => {
+              if (
+                await login(
+                  { ...b, org: route[1] || q.org, id: route[2] },
+                  location.pathname,
+                )
+              )
+                set(true);
+            }}
+          >
+            <F
+              name="email"
+              aria-label="E-mail"
+              autoComplete="email"
+              autoFocus
+              placeholder="nome@exemplo.com"
+              type="email"
+              readOnly={sent}
+              onChange={(e) => mail(e.target.value)}
+            />
+            {sent && (
+              <F
+                name="pin"
+                autoFocus
+                aria-label="Código enviado por e-mail"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                placeholder="Código recebido por e-mail"
+                maxLength={10}
+                onChange={(e) => code(e.target.value)}
+              />
+            )}
+            <button
+              className="primary"
+              disabled={sent ? !/^\d{6,10}$/.test(pin) : !email.trim()}
+            >
+              {sent ? "Entrar" : "Enviar código"}
+            </button>
+          </Form>
+          {D.demo && (
+            <button onClick={() => show("Conta")}>Trocar perfil</button>
+          )}
+          {sent ? (
+            <button
+              className="authNote"
+              onClick={() => {
+                set(false);
+                code("");
+              }}
+            >
+              Usar outro e-mail
+            </button>
+          ) : (
+            <p className="authNote">
+              O acesso por e-mail é reservado aos participantes do piloto
+              Louder.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+function Network({ invite }) {
+  let [offers, override] = state({});
+  let [search, set] = state(""),
+    [type, filter] = state(""),
+    [fav, favorite] = state(false),
+    [ids, select] = state(invite?.ids || []),
+    [cid, choose] = state(invite?.c?.id || C.find(open)?.id),
+    c = C.find((x) => x.id === cid);
+  let a = D.contacts.filter(
+    (p) =>
+      (
+        p.name +
+        " " +
+        p.handle +
+        " " +
+        (p.type === "Reel" ? "Instagram" : p.type)
+      )
+        .toLowerCase()
+        .includes(search.toLowerCase()) &&
+      (!fav || p.fav) &&
+      (!type || p.type === type),
+  );
+  return (
+    <>
+      {!invite ? (
+        <Title title="Minha rede">
+          <button className="primary" onClick={() => show("Adicionar contato")}>
+            <Plus />
+            Adicionar contato
+          </button>
+        </Title>
+      ) : (
+        <select
+          aria-label="Campanha"
+          value={cid}
+          onChange={(e) => {
+            override({});
+            choose(e.target.value);
+          }}
+        >
+          {C.filter(open).map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name} · {x.type}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="tools actions">
+        <input
+          placeholder="Buscar nome, @ ou rede"
+          onChange={(e) => set(e.target.value)}
+        />
+        <select aria-label="Formato" onChange={(e) => filter(e.target.value)}>
+          <option value="">Todos</option>
+          <option>Reel</option>
+          <option>TikTok</option>
+          <option>UGC</option>
+        </select>
+        <button
+          className={fav ? "blue outline" : "outline"}
+          aria-label="Favoritos"
+          onClick={() => favorite(!fav)}
+        >
+          <Star fill={fav ? "currentColor" : "none"} />
+        </button>
+      </div>
+      {invite && c && !!ids.length && (
+        <details className="personal">
+          <summary>Personalizar propostas por criador</summary>
+          {ids.map((id) => {
+            let p = D.contacts.find((p) => p.id === id),
+              o = offers[id] || {};
+            function edit(key, value) {
+              override({
+                ...offers,
+                [id]: { base: c.base, cap: c.cap, ...o, [key]: value },
+              });
+            }
+            return (
+              <div key={id}>
+                <b>{p.handle}</b>
+                <div className="pair">
+                  <label>
+                    Formato
+                    <select
+                      value={o.type || c.type}
+                      onChange={(e) => edit("type", e.target.value)}
+                    >
+                      <option>Reel</option>
+                      <option>TikTok</option>
+                      <option>UGC</option>
+                    </select>
+                  </label>
+                  <label>
+                    Fixo (R$)
+                    <input
+                      type="number"
+                      min="0"
+                      step=".01"
+                      defaultValue={c.base / 100}
+                      onChange={(e) =>
+                        edit("base", Math.round(100 * Number(e.target.value)))
+                      }
+                    />
+                  </label>
+                </div>
+                {!!c.rate && o.type !== "UGC" && (
+                  <label>
+                    Teto (R$)
+                    <input
+                      type="number"
+                      defaultValue={c.cap / 100}
+                      onChange={(e) =>
+                        edit("cap", Math.round(100 * Number(e.target.value)))
+                      }
+                    />
+                  </label>
+                )}
+                {o.type && o.type !== c.type && (
+                  <label>
+                    Áudio oficial ou referência da rede
+                    <input
+                      type="url"
+                      onChange={(e) => edit("official", e.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
+            );
+          })}
+        </details>
+      )}
+      {!!ids.length && (
+        <div className="actions sticky">
+          <button
+            className="primary"
+            disabled={invite && !c}
+            onClick={() =>
+              invite
+                ? act(
+                    "invite",
+                    { ids, id: cid, offers },
+                    () => go("/campanhas/" + cid + "?aba=Criadores"),
+                    "Convites criados",
+                  )
+                : show("Convidar", { ids })
+            }
+          >
+            {!invite
+              ? "Convidar selecionados (" + ids.length + ")"
+              : c
+                ? ids.length +
+                  " convite(s) · até " +
+                  money(
+                    sum(ids, (id) => {
+                      let o = offers[id];
+                      return c.rate && o?.type !== "UGC"
+                        ? (o?.cap ?? c.cap)
+                        : (o?.base ?? c.base);
+                    }),
+                  )
+                : "Abra uma campanha"}
+          </button>
+        </div>
+      )}
+      <div className="card rows">
+        {a.map((p) => (
+          <div key={p.id} className="line entry">
+            <input
+              type="checkbox"
+              aria-label={p.name}
+              checked={ids.includes(p.id)}
+              onChange={() =>
+                select(
+                  ids.includes(p.id)
+                    ? ids.filter((x) => x !== p.id)
+                    : [...ids, p.id],
+                )
+              }
+            />
+            <Avatar p={p} />
+            <div className="grow">
+              <b>{p.name}</b>
+              <small>
+                {p.handle} · {p.type}
+              </small>
+            </div>
+            {!invite && (
+              <button title="Histórico" onClick={() => show("Contato", p)}>
+                {I.filter((i) => i.email === p.email && checked(i)).length}{" "}
+                entregas
+              </button>
+            )}
+            <button
+              title="Favoritar"
+              onClick={() => act("fav", { id: p.id }, () => {}, "")}
+            >
+              <Star
+                fill={p.fav ? "#ffbd36" : "none"}
+                color={p.fav ? "#ffbd36" : "currentColor"}
+              />
+            </button>
+          </div>
+        ))}
+        {!a.length && <Empty>Adicione contatos ou limpe os filtros.</Empty>}
+      </div>
+      {invite && (
+        <button className="blue" onClick={() => show("Adicionar contato", c)}>
+          Adicionar contato
+        </button>
+      )}
+    </>
+  );
+}
+function Builder({ c = {} }) {
+  let [step, set] = state(0),
+    [view, see] = state(),
+    ref = useRef(),
+    [busy, lock] = state(false);
+  async function save(draft, preview = false) {
+    let form = ref.current,
+      b = Object.fromEntries(new FormData(form));
+    b.id = c.id;
+    b.draft = draft;
+    for (let k of ["start", "due", "pay"]) b[k] = stamp(b[k]);
+    for (let k of ["from", "to", "free", "slots"]) b[k] = +b[k];
+    for (let k of ["rounds", "tolerance", "licenseDays"]) b[k] = +b[k];
+    for (let k of ["budget", "rate", "cap", "base"])
+      b[k] = Math.round(100 * b[k]);
+    if (!b.rate) b.cap = b.base;
+    lock(true);
+    try {
+      for (let k of ["audio", "cover"])
+        b[k] = b[k].size ? await upload(b[k]) : c[k];
+      if (b.audio && !draft)
+        b.duration = await new Promise((resolve, reject) => {
+          let a = new Audio(b.audio);
+          a.onloadedmetadata = () => resolve(a.duration);
+          a.onerror = () => reject(Error("Áudio inválido"));
+        });
+      if (preview) {
+        if (
+          !b.audio ||
+          !b.licensed ||
+          b.to <= b.from ||
+          b.to > b.duration ||
+          !/^https:\/\//.test(b.official)
+        )
+          throw Error("Confira áudio, link HTTPS e autorização.");
+        see(b);
+        set(3);
+        return;
+      }
+      await act("campaign", b, () => {
+        let x = c.id ? D.campaigns.find((x) => x.id === c.id) : D.campaigns[0];
+        if (artist && x?.artist !== artist) {
+          artist = "";
+          C = D.campaigns;
+          I = D.items;
+        }
+        if (!x) return go("/campanhas");
+        go("/campanhas/" + x.id);
+        if (!draft) show("Convidar", { c: x });
+      });
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  let f = (name, title, type = "text", def, props = {}) => (
+      <F {...{ name, title, type }} value={c[name] ?? def} {...props} />
+    ),
+    num = (n, t, d) =>
+      f(n, t, "number", c[n] != null ? c[n] / 100 : d, {
+        value: c[n] != null ? c[n] / 100 : d,
+        step: ".01",
+      });
+  return (
+    <>
+      <small>
+        {step + 1} de 4 ·{" "}
+        {
+          [
+            "Faixa e objetivo",
+            "Entrega e valores",
+            "Regras e uso",
+            "Prévia do convite",
+          ][step]
+        }{" "}
+        · Horário de Brasília
+      </small>
+      <form
+        ref={ref}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          for (let field of ref.current.elements) {
+            if (!field.closest("[hidden]") && !field.reportValidity()) return;
+          }
+          if (step === 3) save(false);
+          else if (step === 2) save(false, true);
+          else set(step + 1);
+        }}
+      >
+        <div hidden={step !== 0}>
+          <F
+            name="artist"
+            title="Artista"
+            options={A.map((a) => [a.id, a.name])}
+            value={c.artist || artist}
+          />
+          {f("name", "Nome da faixa")}
+          {f("version", "Versão", "text", "Original")}
+          {f("goal", "Objetivo", "text", "Divulgar a faixa")}
+          {f("owner", "Responsável", "text", D.user)}
+          <div className="pair">
+            {num("budget", "Orçamento (R$)", 5000)}
+            {f("slots", "Vagas", "number", 10)}
+          </div>
+          {["start", "due", "pay"].map((n, j) => (
+            <F
+              key={n}
+              type="datetime-local"
+              name={n}
+              title={
+                [
+                  "Liberação e início",
+                  "Prazo de entrega",
+                  "Vencimento externo",
+                ][j]
+              }
+              value={local(c[n] || Date.now() + [0, 10, 30][j] * day)}
+            />
+          ))}
+          <F
+            name="cover"
+            type="file"
+            title="Capa (opcional)"
+            accept="image/*"
+            optional
+          />
+        </div>
+        <div hidden={step !== 1}>
+          <F
+            name="type"
+            title="Formato por pessoa"
+            options={["Reel", "TikTok", "UGC"]}
+            value={c.type}
+          />
+          <F
+            name="audio"
+            title="Áudio privado (até 15 MB)"
+            type="file"
+            accept="audio/*"
+            optional
+          />
+          {f(
+            "official",
+            "Link oficial ou referência liberada",
+            "url",
+            undefined,
+            { optional: true },
+          )}
+          <div className="pair">
+            {f("from", "Início (s)", "number", 0)}
+            {f("to", "Fim (s)", "number", 12)}
+            {num("base", "Fixo (R$)", 250)}
+            {num("rate", "CPM (R$)", 0)}
+            {f("free", "Franquia (views)", "number", 0)}
+            {num("cap", "Teto com CPM (R$)", 450)}
+          </div>
+          <F
+            name="preview"
+            type="checkbox"
+            optional
+            title="Exigir prévia"
+            defaultChecked={c.preview}
+          />
+        </div>
+        <div hidden={step !== 2}>
+          <div className="pair">
+            {f("rounds", "Rodadas de ajustes", "number", 2)}
+            {f("tolerance", "Tolerância (s)", "number", 1)}
+          </div>
+          {f("licenseDays", "Licença de UGC (dias)", "number", 30)}
+          {f(
+            "rules",
+            "Briefing, ritmo, duração e publicidade",
+            "textarea",
+            "Use #publi e o áudio oficial. Corte no refrão.",
+          )}
+          {f(
+            "rights",
+            "Canais, duração, edição, crédito e território",
+            "textarea",
+            "Uso orgânico no perfil combinado por 30 dias no Brasil. Sem edição, exclusividade ou mídia paga.",
+          )}
+          {f(
+            "cancel",
+            "Cancelamento",
+            "textarea",
+            "Por acordo escrito entre as partes.",
+          )}
+          <F
+            type="checkbox"
+            name="licensed"
+            title="Confirmo autorização da composição, gravação e sincronização para estes usos e territórios."
+            optional
+          />
+        </div>
+        {step === 3 && (
+          <>
+            <h2>{view.name}</h2>1 {view.type} · {view.rate ? "Até " : ""}
+            {money(view.cap)}
+            <Player c={view} />
+            <Terms c={view} />
+          </>
+        )}
+        <div className="actions">
+          <button disabled={busy} className="primary">
+            {step === 3
+              ? "Salvar e convidar"
+              : step === 2
+                ? "Revisar"
+                : "Continuar"}
+          </button>
+          {step > 0 && (
+            <button type="button" onClick={() => set(step - 1)}>
+              Voltar
+            </button>
+          )}
+          <button disabled={busy} type="button" onClick={() => save(true)}>
+            Salvar rascunho
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+function DesignSystem() {
+  let [selected, choose] = state("Componentes");
+  return (
+    <>
+      <Title title="Sistema visual">
+        <button className="outline" onClick={() => show("Busca")}>
+          <Search />
+          Busca global
+        </button>
+      </Title>
+      <Tabs tabs={["Componentes", "Tipografia", "Cores", "Movimento"]} />
+      <div className="spec">
+        {q.aba === "Tipografia" ? (
+          <section className="card">
+            <small>Inter variável · 36 / 39,6 · 600</small>
+            <h1>Olá, Rafael!</h1>
+            <small>18 / 24,75 · 560</small>
+            <h2>Campanhas em andamento</h2>
+            <small>15 / 20 · 500</small>
+            <div className="tabs">
+              <button className="on">Visão geral</button>
+            </div>
+            <small>14 / 20 · 400 e 500</small>
+            <nav>
+              <button>
+                <House />
+                Início
+              </button>
+              <button className="selected">
+                <Inbox />
+                Entregas
+              </button>
+            </nav>
+          </section>
+        ) : q.aba === "Cores" ? (
+          <section className="card swatches">
+            {[
+              ["Fundo", "#F6F6F6"],
+              ["Lateral", "#FAFAFA"],
+              ["Superfície", "#FFFFFF"],
+              ["Borda", "#E8E8E8"],
+              ["Texto", "#171717"],
+              ["Apoio", "#666666"],
+              ["Ação principal", "#121212"],
+              ["Link", "#2155E5"],
+            ].map(([k, v]) => (
+              <div key={v}>
+                <span style={{ background: v }} />
+                <b>{k}</b>
+                <small>{v}</small>
+              </div>
+            ))}
+          </section>
+        ) : q.aba === "Movimento" ? (
+          <section className="card">
+            <h2>Controles · 150 ms</h2>
+            <p>
+              Curva cubic-bezier(0, 0, .2, 1). Teste com o mouse, Tab, Enter e
+              Escape. A preferência de movimento reduzido do dispositivo
+              desativa as animações.
+            </p>
+            <div className="actions">
+              <button className="primary" onClick={() => show("Busca")}>
+                Abrir busca <Search />
+              </button>
+              <button
+                className="outline"
+                onClick={() => toast("Alterações salvas")}
+              >
+                Mostrar confirmação
+              </button>
+            </div>
+            {I.length > 0 && (
+              <button
+                className="task"
+                onClick={() =>
+                  T
+                    ? show("Entrega", I[0])
+                    : go("/convite/" + D.org + "/" + I[0].id)
+                }
+              >
+                Abrir entrega <ChevronRight />
+              </button>
+            )}
+          </section>
+        ) : (
+          <div className="grid">
+            <div className="stack">
+              <section className="card">
+                <h2>Ações e estados</h2>
+                <div className="actions">
+                  <New />
+                  <button className="outline" onClick={() => go("/campanhas")}>
+                    Campanhas
+                  </button>
+                  <button className="primary" disabled>
+                    Indisponível
+                  </button>
+                </div>
+                <div className="segments">
+                  {["Componentes", "Exemplos"].map((t) => (
+                    <button
+                      key={t}
+                      aria-pressed={selected === t}
+                      onClick={() => choose(t)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                {selected === "Componentes" ? (
+                  <F
+                    name="exemplo"
+                    title="Nome da faixa"
+                    placeholder="Digite para testar o foco"
+                    optional
+                  />
+                ) : (
+                  <CampaignRows list={C.slice(0, 2)} />
+                )}
+              </section>
+              {T && <Tasks />}
+            </div>
+            <div className="stack side">
+              <OverviewCards
+                jobs={I.filter(active)}
+                count={C.filter((c) => c.state === "Aberta").length}
+              />
+              <Performance list={I.filter(active)} />
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+function coverUrl(c) {
+  return typeof c.cover === "number" ? "/w" + c.cover + ".jpg" : c.cover;
+}
+function Backdrop({ c }) {
+  return c.cover ? (
+    <img className={"backdrop cover" + c.cover} src={coverUrl(c)} alt="" />
+  ) : (
+    <AudioLines className="fallback" />
+  );
+}
+function Spotlight({ list }) {
+  let [index, change] = state(0),
+    c = list[index % list.length];
+  return (
+    <section className="spot" aria-label="Campanhas em destaque">
+      <Backdrop key={c.id} c={c} />
+      <div className="between">
+        <div className="now">
+          <Radio size={16} />
+          Em destaque
+        </div>
+        {list.length > 1 && (
+          <div className="arrows">
+            <button
+              aria-label="Campanha anterior"
+              onClick={() => change((index + list.length - 1) % list.length)}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              aria-label="Próxima campanha"
+              onClick={() => change((index + 1) % list.length)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="track" key={c.id + "title"}>
+        <button
+          data-origin={"home" + c.id}
+          onClick={() => go("/campanhas/" + c.id)}
+        >
+          <h2>{c.name}</h2>
+          <ArrowUpRight />
+        </button>
+        <span>{art(c).name}</span>
+      </div>
+      {c.audio && <Player key={c.id + "player"} c={c} mini />}
+    </section>
+  );
+}
+function Planner({ embedded }) {
+  let entries = I.filter(live)
+    .flatMap((i) => {
+      let c = camp(i),
+        add = (at, label) => ({ at, label, i });
+      if (!active(i)) return [add(i.expires, "Convite · " + i.state)];
+      return [
+        !checked(i) &&
+          add(
+            i.due,
+            review(i)
+              ? "Revisão"
+              : i.status === "Ajuste"
+                ? "Corrigir entrega"
+                : "Entrega",
+          ),
+        pending(i) &&
+          add(
+            i.published + 8 * day,
+            i.reading ? "Conferir captura" : "Medição D+7",
+          ),
+        !i.received &&
+          add(c.pay, i.paid ? "Confirmar recebimento" : "Acerto externo"),
+      ].filter(Boolean);
+    })
+    .sort((a, b) => a.at - b.at);
+  let groups = Object.groupBy(entries, (x) =>
+    x.at < Date.now() ? "Em atraso" : local(x.at).slice(0, 10),
+  );
+  return (
+    <div className="agenda">
+      {!embedded && (
+        <Title title="Agenda">
+          <New />
+        </Title>
+      )}
+      {!entries.length && (
+        <Empty>
+          Sem compromissos.{" "}
+          <button className="blue" onClick={() => go("/campanhas")}>
+            Ver campanhas
+          </button>
+        </Empty>
+      )}
+      {Object.entries(groups).map(([key, rows]) => (
+        <section key={key}>
+          <h2>
+            {key === "Em atraso"
+              ? key
+              : date(rows[0].at, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+            <em>{rows.length}</em>
+          </h2>
+          <div className="card rows">
+            {rows.map(({ i, at, label }) => (
+              <button
+                key={i.id + label}
+                className="entry line"
+                onClick={() =>
+                  T ? show("Entrega", i) : go("/convite/" + D.org + "/" + i.id)
+                }
+              >
+                <Avatar p={i} />
+                <div className="grow">
+                  <b>{label}</b>
+                  <small>
+                    {camp(i).name} · {i.handle}
+                  </small>
+                </div>
+                <small>{time(at)}</small>
+                <ChevronRight />
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+function Poster({ c }) {
+  return (
+    <div className="poster">
+      <Backdrop c={c} />
+      <span className="format">{c.type}</span>
+      <div className="caption">
+        <h2>{c.name}</h2>
+        {art(c).name}
+        <strong>
+          {c.rate ? "Até " : ""}
+          {money(c.cap)}
+        </strong>
+        <small>
+          {c.type} · Até {date(c.due)}
+        </small>
+      </div>
+    </div>
+  );
+}
+function normal(s) {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+function Catalog({ list }) {
+  const [expanded, toggle] = state(
+      !!q.busca || !!q.rede || !!q.modelo || !!q.ate || !!q.genero,
+    ),
+    [saved, save] = state(() =>
+      JSON.parse(localStorage.getItem("saved:" + D.org + D.email) || "[]"),
+    );
+  let view = q.view || (T ? "browse" : "listen"),
+    update = (patch, replace = true) => {
+      let params = new URLSearchParams({ ...q, ...patch });
+      history[replace ? "replaceState" : "pushState"](
+        history.state,
+        "",
+        "?" + params,
+      );
+      draw();
+    };
+  let filtered = list.filter(
+    (c) =>
+      (!q.busca ||
+        normal(c.name + " " + art(c).name).includes(normal(q.busca))) &&
+      (!q.rede || q.rede === c.type) &&
+      (!q.genero || q.genero === art(c).genre) &&
+      (!q.modelo || (c.rate ? "CPM" : "Fixo") === q.modelo) &&
+      (!q.ate || local(c.due).slice(0, 10) <= q.ate) &&
+      (!q.salvos || saved.includes(c.id)),
+  );
+  let focus = filtered.find((c) => c.id === q.faixa) || filtered[0],
+    idx = filtered.indexOf(focus);
+  function cycle(offset) {
+    if (focus)
+      update({
+        faixa: filtered[(idx + filtered.length + offset) % filtered.length].id,
+      });
+  }
+  function mark(c) {
+    let next = saved.includes(c.id)
+      ? saved.filter((id) => id !== c.id)
+      : [...saved, c.id];
+    save(next);
+    localStorage.setItem("saved:" + D.org + D.email, JSON.stringify(next));
+  }
+  function bookmark(c) {
+    return (
+      <button
+        className="save"
+        aria-label="Salvar campanha"
+        aria-pressed={saved.includes(c.id)}
+        onClick={() => mark(c)}
+      >
+        <Bookmark fill={saved.includes(c.id) ? "currentColor" : "none"} />
+      </button>
+    );
+  }
+  function openIt(c) {
+    go("/campanhas/" + c.id);
+  }
+  return (
+    <>
+      {view !== "list" && (
+        <div className="tabs catalogTabs">
+          {[
+            ["listen", Layers, "Para você"],
+            ["browse", LayoutGrid, "Explorar"],
+          ].map(([key, Icon, label]) => (
+            <button
+              key={key}
+              className={view === key ? "on" : ""}
+              onClick={() => update({ view: key }, false)}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="catalogTools">
+        <button
+          className="outline moreOptions"
+          aria-label="Opções do catálogo"
+          popoverTarget="catalogMenu"
+          aria-pressed={!!q.salvos}
+        >
+          <Ellipsis />
+        </button>
+        <div id="catalogMenu" popover="auto">
+          <button
+            onClick={(e) => {
+              e.currentTarget.parentElement.hidePopover();
+              update({ salvos: q.salvos ? "" : "1" });
+            }}
+          >
+            <Bookmark size={16} />
+            {q.salvos ? "Todas as campanhas" : "Apenas salvas"}
+          </button>
+          <button onClick={() => go("/campanhas?view=list")}>
+            <RowsIcon size={16} />
+            Minhas campanhas
+          </button>
+        </div>
+        <button
+          className="outline"
+          aria-expanded={expanded}
+          onClick={() => toggle(!expanded)}
+        >
+          <SlidersHorizontal />
+          Filtros
+        </button>
+      </div>
+      {expanded && (
+        <div className="card facets">
+          <input
+            placeholder="Buscar artista ou faixa"
+            aria-label="Buscar artista ou faixa"
+            value={q.busca || ""}
+            onChange={(e) => update({ busca: e.target.value })}
+          />
+          {[
+            ["rede", "Formato", ["Reel", "TikTok", "UGC"]],
+            ["modelo", "Cachê", ["Fixo", "CPM"]],
+            [
+              "genero",
+              "Gênero",
+              [...new Set(list.map((c) => art(c).genre).filter(Boolean))],
+            ],
+          ].map(
+            ([key, t, opts]) =>
+              !!opts.length && (
+                <div key={key} className="facetGroup">
+                  <b>{t}</b>
+                  {opts.map((o) => (
+                    <button
+                      key={o}
+                      aria-pressed={q[key] === o}
+                      onClick={() => update({ [key]: o === q[key] ? "" : o })}
+                    >
+                      {o}
+                    </button>
+                  ))}
+                </div>
+              ),
+          )}
+          <label>
+            Prazo até
+            <input
+              type="date"
+              value={q.ate || ""}
+              onChange={(e) => update({ ate: e.target.value })}
+            />
+          </label>
+          <span>{filtered.length} resultado(s)</span>
+          <button
+            className="blue"
+            onClick={() => go("/campanhas?view=" + view)}
+          >
+            Limpar filtros
+          </button>
+        </div>
+      )}
+      {!focus ? (
+        <Empty>
+          <Megaphone size={40} />
+          <b>Nenhuma campanha disponível</b>
+          <small>Confira os filtros ou selecione outra aba.</small>
+          <button
+            className="blue"
+            onClick={() => {
+              toggle(false);
+              go("/campanhas?view=" + view);
+            }}
+          >
+            Limpar filtros
+          </button>
+        </Empty>
+      ) : view === "list" ? (
+        <CampaignRows list={filtered} />
+      ) : view === "listen" ? (
+        <div
+          tabIndex={0}
+          className="listen"
+          onKeyDown={(e) => {
+            if (e.target.tagName === "INPUT") return;
+            if (e.key === "ArrowLeft") cycle(1);
+            if (e.key === "ArrowRight") openIt(focus);
+          }}
+        >
+          <div>
+            <Poster key={focus.id} c={focus} />
+            <div className="transport">
+              <button
+                title="Desfazer"
+                disabled={filtered.length === 1}
+                onClick={() => cycle(-1)}
+              >
+                <Undo2 />
+                Desfazer
+              </button>
+              <button disabled={filtered.length === 1} onClick={() => cycle(1)}>
+                <SkipForward />
+                Pular
+              </button>
+              {bookmark(focus)}
+            </div>
+          </div>
+          <div className="card">
+            <div className="line">
+              <Avatar p={art(focus)} size={40} />
+              <div>
+                <b>{art(focus).name}</b>
+                <small>
+                  {focus.type.toUpperCase()} · {idx + 1} de {filtered.length}
+                </small>
+              </div>
+            </div>
+            <p>{focus.rules}</p>
+            <strong>
+              {focus.rate ? "Até " : ""}
+              {money(focus.cap)}
+            </strong>
+            <div className="detailRows">
+              {[
+                ["Faixa", focus.name],
+                ["Formato", focus.type],
+                ["Prazo", date(focus.due)],
+                ["Objetivo", focus.goal],
+                ["Versão", focus.version],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  {v}
+                </div>
+              ))}
+            </div>
+            {focus.audio && <Player key={focus.id} c={focus} />}
+            <button
+              data-origin={focus.id}
+              className="primary"
+              onClick={() => openIt(focus)}
+            >
+              Ver briefing <ArrowRight />
+            </button>
+            <details className="termsDetails">
+              <summary>Condições da campanha</summary>
+              <Terms c={focus} />
+            </details>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            className="intro"
+            onClick={() => update({ view: "listen" }, false)}
+          >
+            <small>
+              {filtered.length}{" "}
+              {filtered.length === 1 ? "campanha" : "campanhas"}
+            </small>
+            <b>Encontre sua próxima faixa</b>
+            <span>
+              Ouça os trechos e confira os briefings na aba Para você.
+            </span>
+          </button>
+          <div className="gallery">
+            {filtered.map((c) => (
+              <section key={c.id}>
+                <button
+                  className="tile"
+                  data-origin={c.id}
+                  onClick={() => openIt(c)}
+                >
+                  <Poster c={c} />
+                  <div className="tileInfo">
+                    <div className="line">
+                      <Avatar p={art(c)} size={24} />
+                      <div>
+                        <b>{c.name}</b>
+                        <small>{art(c).name}</small>
+                      </div>
+                    </div>
+                    <p>{c.rules || c.goal || c.version}</p>
+                  </div>
+                  <div className="between">
+                    <b>
+                      {c.rate ? "Até " : ""}
+                      {money(c.cap)} por {c.type}
+                    </b>
+                    <small>
+                      {c.state === "Rascunho" ? c.state : "Até " + date(c.due)}
+                    </small>
+                  </div>
+                </button>
+                {bookmark(c)}
+                {T && (
+                  <button
+                    className="options"
+                    aria-label={"Opções de " + c.name}
+                    onClick={() => show("Ações da campanha", c)}
+                  >
+                    <Ellipsis />
+                  </button>
+                )}
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+function SearchUI() {
+  let [v, set] = state(""),
+    [idx, pick] = state(0);
+  const actions = [
+    ...nav
+      .filter(([path]) => T || path !== "rede")
+      .map(([path, name, Icon]) => [
+        "Navegação",
+        name,
+        Icon,
+        () => go("/" + path),
+      ]),
+    ...(T
+      ? [
+          [
+            "Ações",
+            "Cadastrar artista",
+            MicVocal,
+            () => show("Cadastrar artista"),
+          ],
+          [
+            "Ações",
+            "Nova campanha",
+            Plus,
+            () => show(A.length ? "Nova campanha" : "Cadastrar artista"),
+          ],
+          [
+            "Ações",
+            "Adicionar contato",
+            Users,
+            () => show("Adicionar contato"),
+          ],
+        ]
+      : []),
+    ...C.map((c) => [
+      "Campanhas",
+      c.name + " · " + art(c).name,
+      Music2,
+      () => go("/campanhas/" + c.id),
+    ]),
+    ...A.map((a) => [
+      "Artistas",
+      a.name,
+      MicVocal,
+      () => {
+        artist = a.id;
+        refresh().then(() => go("/"));
+      },
+    ]),
+    ...D.contacts.map((p) => [
+      "Minha rede",
+      p.name + " " + p.handle,
+      UserRound,
+      () => show("Contato", p),
+    ]),
+    [
+      "Navegação",
+      "Minhas campanhas",
+      Megaphone,
+      () => go("/campanhas?view=list"),
+    ],
+    ["Configurações", "Dados de acesso", Settings, () => go("/configuracoes")],
+    ["Configurações", "Meu perfil", UserRound, () => go("/perfil")],
+    ["Configurações", "Ajuda e suporte", CircleHelp, () => show("Ajuda")],
+  ].filter(([, name]) => normal(name).includes(normal(v)));
+  effect(() => {
+    document
+      .querySelector(".palette .chosen")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [idx]);
+  return (
+    <>
+      <label className="query">
+        <Search />
+        <input
+          autoFocus
+          placeholder="Buscar pessoas, páginas e ações"
+          value={v}
+          onChange={(e) => {
+            pick(0);
+            set(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (!actions.length) return;
+            if (["ArrowUp", "ArrowDown"].includes(e.key)) {
+              e.preventDefault();
+              pick(
+                (idx + actions.length + (e.key === "ArrowUp" ? -1 : 1)) %
+                  actions.length,
+              );
+            }
+            if (e.key === "Enter") actions[idx][3]();
+          }}
+        />
+        <button title="Fechar busca" onClick={() => show()}>
+          <X />
+        </button>
+      </label>
+      <div className="matches">
+        {actions.map(([group, name, Icon, run], j) => (
+          <React.Fragment key={j}>
+            {actions[j - 1]?.[0] !== group && <small>{group}</small>}
+            <button
+              className={idx === j ? "chosen" : ""}
+              onMouseMove={() => pick(j)}
+              onClick={run}
+            >
+              <Icon />
+              {name}
+              {idx === j && <CornerDownLeft size={15} />}
+            </button>
+          </React.Fragment>
+        ))}
+        {!actions.length && <Empty>Nenhum resultado para esta busca.</Empty>}
+      </div>
+    </>
+  );
+}
+function AccountPage({ settings }) {
+  if (settings)
+    return (
+      <div className="preferences">
+        <Title title="Dados de acesso" />
+        <p className="lead">
+          Veja como você acessa a Louder e recebe avisos da conta.
+        </p>
+        <h2>Acesso</h2>
+        {[
+          [
+            "E-mail",
+            "Usado para entrar e receber notificações.",
+            D.email,
+            () => show("Conta"),
+          ],
+          [
+            "Perfil",
+            "Dados e privacidade da conta.",
+            D.profile?.name || D.user,
+            () => show("Perfil"),
+          ],
+          [
+            "Escritório",
+            D.owner ? "Proprietário" : T ? "Gestor" : "Criador",
+            D.name,
+            () => show("Conta"),
+          ],
+        ].map(([t, d, v, run]) => (
+          <button className="setting" key={t} onClick={run}>
+            <div>
+              <b>{t}</b>
+              <small>{d}</small>
+            </div>
+            <span>{v}</span>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+        <h2>Aplicativo</h2>
+        <button className="setting" onClick={() => go("/sistema")}>
+          Sistema visual
+          <ChevronRight />
+        </button>
+        <button className="setting" onClick={() => show("Ajuda")}>
+          Ajuda
+          <ChevronRight />
+        </button>
+      </div>
+    );
+  const links = [
+    [UserRound, "Perfil e privacidade", () => show("Perfil")],
+    [AtSign, "Minha conta", () => show("Conta")],
+    [LayoutGrid, "Sistema visual", () => go("/sistema")],
+    [Headset, "Ajuda", () => show("Ajuda")],
+  ];
+  return (
+    <div className="identity">
+      <Title title="Meu perfil" />
+      <p className="lead">{D.name}</p>
+      <div className="between">
+        <div className="line">
+          <Avatar p={{ name: D.profile?.name || D.user }} size={52} />
+          <div>
+            <h2>{D.profile?.name || D.user}</h2>
+            <small>{D.email}</small>
+          </div>
+        </div>
+        <button className="outline" onClick={() => show("Perfil")}>
+          {T ? "Gerenciar" : "Editar"}
+        </button>
+      </div>
+      <div className="summary">
+        {[
+          [C.length, "Campanhas"],
+          [I.filter(active).length, "Entregas"],
+          [fmt(stats(I).views), "Visualizações"],
+        ].map(([n, t]) => (
+          <button
+            key={t}
+            onClick={() =>
+              go("/" + (t === "Visualizações" ? "resultados" : t.toLowerCase()))
+            }
+          >
+            <h2>{n}</h2>
+            <small>{t}</small>
+          </button>
+        ))}
+      </div>
+      {links.map(([Icon, t, run]) => (
+        <button className="setting" key={t} onClick={run}>
+          <Icon />
+          {t}
+          <ChevronRight />
+        </button>
+      ))}
+    </div>
+  );
+}
+function Help() {
+  const [search, set] = state("");
+  const entries = [
+    [
+      "Como criar uma campanha?",
+      "Selecione Nova campanha e adicione contatos da Minha rede. Na aba Criadores, abra cada convite para copiar o link.",
+    ],
+    [
+      "Como enviar uma entrega?",
+      "Abra o convite, ouça o trecho e aceite os termos. Envie o link ou o arquivo no prazo da campanha.",
+    ],
+    [
+      "Como funcionam os cachês?",
+      "Após a aprovação e a conferência das métricas, registre o pagamento externo. O criador confirma o recebimento.",
+    ],
+    [
+      "Como testar a demonstração?",
+      "Escolha Ver como criador em uma entrega. Use Minha conta para voltar ao escritório. As faixas e perfis são fictícios.",
+    ],
+  ];
+  return (
+    <>
+      <input
+        type="search"
+        placeholder="Buscar na ajuda"
+        value={search}
+        onChange={(e) => set(e.target.value)}
+      />
+      {entries
+        .filter((row) => normal(row.join(" ")).includes(normal(search)))
+        .map(([t, a]) => (
+          <details key={t}>
+            <summary>{t}</summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      <button className="blue" onClick={() => show("Perfil")}>
+        Perfil e privacidade
+      </button>
+    </>
+  );
+}
+function Modal() {
+  let { type: t, data: x } = modal,
+    ref = useRef();
+  effect(() => {
+    let d = ref.current;
+    const origin = document.activeElement;
+    d.showModal();
+    d.scrollTop = 0;
+    if (t === "Busca") d.querySelector("input")?.focus();
+    return () => {
+      d.close();
+      origin?.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onCancel={() => show()}
+      onClick={(e) => {
+        if (e.target === ref.current) show();
+      }}
+      aria-label={t}
+      className={
+        t === "Ajuda"
+          ? "drawer help"
+          : t === "Entrega"
+            ? "drawer"
+            : t === "Busca"
+              ? "palette"
+              : ""
+      }
+    >
+      <div className="inner">
+        <div className="between">
+          <h2>{t}</h2>
+          <button aria-label="Fechar" onClick={() => show()}>
+            <X />
+          </button>
+        </div>
+        {t === "Confirmar cancelamento" ? (
+          <>
+            <p>
+              Os convites em aberto serão revogados. Esta ação encerra a
+              campanha.
+            </p>
+            <button
+              className="primary"
+              onClick={() => act("phase", { id: x.id, phase: "Cancelada" })}
+            >
+              Cancelar campanha
+            </button>
+          </>
+        ) : t === "Ações da campanha" ? (
+          <>
+            <button
+              className="outline"
+              onClick={() => go("/campanhas/" + x.id)}
+            >
+              Ver briefing
+            </button>
+            {T && open(x) && (
+              <button
+                className="primary"
+                onClick={() => show("Convidar", { c: x })}
+              >
+                Convidar criadores
+              </button>
+            )}
+            <button
+              className="outline"
+              onClick={() => go("/campanhas/" + x.id + "?aba=Entregas")}
+            >
+              Ver entregas
+            </button>
+          </>
+        ) : t === "Filtros" ? (
+          <Form
+            submit={(b) =>
+              go(location.pathname + "?" + new URLSearchParams({ ...q, ...b }))
+            }
+          >
+            <F
+              name="rede"
+              title="Formato"
+              optional
+              value={q.rede}
+              options={[["", "Todos"], "Reel", "TikTok", "UGC"]}
+            />
+            <F
+              type="date"
+              name="ate"
+              title="Prazo até"
+              optional
+              value={q.ate}
+            />
+            <div className="actions">
+              <button className="primary">Aplicar</button>
+              <button
+                type="button"
+                onClick={() =>
+                  go(location.pathname + (q.aba ? "?aba=" + q.aba : ""))
+                }
+              >
+                Limpar filtros
+              </button>
+            </div>
+          </Form>
+        ) : t === "Menu" ? (
+          <Sidebar />
+        ) : t === "Busca" ? (
+          <SearchUI />
+        ) : t === "Entrega" ? (
+          <Item i={x} />
+        ) : t === "Nova campanha" ? (
+          <Builder c={x} />
+        ) : t === "Convidar" ? (
+          <Network invite={x} />
+        ) : t === "Notificações" ? (
+          T ? (
+            <Tasks />
+          ) : (
+            <List kind="Agenda" list={I} embedded />
+          )
+        ) : t === "Contato" ? (
+          <>
+            <p>
+              {x.name} · {x.email}
+            </p>
+            <button
+              className="primary"
+              onClick={() => show("Convidar", { ids: [x.id] })}
+            >
+              Convidar
+            </button>
+            <List
+              list={I.filter((i) => i.email === x.email)}
+              embedded
+              kind="Criadores"
+            />
+          </>
+        ) : t === "Cadastrar artista" ? (
+          <Form submit={(b) => act("artist", b)}>
+            <F name="name" title="Nome artístico" />
+            <F name="url" title="Perfil oficial" type="url" />
+            <F name="genre" title="Gêneros" />
+            <button className="primary">Cadastrar artista</button>
+          </Form>
+        ) : t === "Adicionar contato" ? (
+          <Form
+            submit={(b) => {
+              let p = D.contacts.find(
+                (p) =>
+                  p.handle === "@" + b.handle.replace(/^@/, "").toLowerCase() &&
+                  p.type === b.type,
+              );
+              if (p) return show("Contato", p);
+              return act("contact", b, () =>
+                x ? show("Convidar", { c: x }) : show(),
+              );
+            }}
+          >
+            <F name="name" title="Nome" />
+            <F name="handle" title="@ do perfil" />
+            <F name="email" title="E-mail autorizado" type="email" />
+            <F
+              name="type"
+              title="Rede e formato"
+              options={["Reel", "TikTok", "UGC"]}
+            />
+            <button className="primary">Salvar contato</button>
+          </Form>
+        ) : t === "Situação" ? (
+          ["Aberta", "Pausada", "Em apuração", "Encerrada", "Cancelada"]
+            .filter(
+              (v) =>
+                v !== x.state &&
+                (D.owner || !["Encerrada", "Cancelada"].includes(v)),
+            )
+            .map((v) => (
+              <button
+                key={v}
+                className="outline"
+                onClick={() =>
+                  v === "Cancelada"
+                    ? show("Confirmar cancelamento", x)
+                    : act("phase", { id: x.id, phase: v })
+                }
+              >
+                {v}
+              </button>
+            ))
+        ) : t === "Denunciar" ? (
+          <Form submit={(b) => act("report", { ...b, id: x.id, rev: x.rev })}>
+            <F name="reason" title="Descreva o ocorrido" />
+            <button className="primary">Registrar denúncia</button>
+          </Form>
+        ) : t === "Recusar convite" ? (
+          <button
+            className="primary"
+            onClick={() =>
+              act("decline", { id: x.id, rev: x.rev }, () => go("/"))
+            }
+          >
+            Confirmar recusa
+          </button>
+        ) : t === "Ajuda" ? (
+          <Help />
+        ) : t === "Conta" ? (
+          <>
+            <p>
+              {D.name} · {D.email}
+            </p>
+            {D.demo && (
+              <>
+                <small>Demonstração · Dados fictícios</small>
+                {T ? (
+                  <>
+                    {D.contacts
+                      .filter((p) =>
+                        I.some((i) => i.email === p.email && live(i)),
+                      )
+                      .map((p) => (
+                        <button
+                          className="line"
+                          key={p.id}
+                          onClick={() =>
+                            login({ action: "switch", org: D.org, id: p.id })
+                          }
+                        >
+                          <Avatar p={p} />
+                          {p.name} · Criador
+                        </button>
+                      ))}
+                  </>
+                ) : (
+                  <button
+                    className="primary"
+                    onClick={() => login({ action: "switch", org: D.org })}
+                  >
+                    Voltar ao escritório
+                  </button>
+                )}
+              </>
+            )}
+            <button
+              className="outline"
+              onClick={() => login({ action: "logout" }, "/entrar")}
+            >
+              {D.demo ? "Entrar com e-mail" : "Sair"}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="outline" onClick={() => show("Conta")}>
+              Minha conta
+            </button>
+            <button onClick={() => go("/sistema")}>
+              <LayoutGrid />
+              Sistema visual
+            </button>
+            {nav.slice(4).map(
+              ([p, n]) =>
+                (T || p !== "rede") && (
+                  <button key={p} onClick={() => go("/" + p)}>
+                    {n}
+                  </button>
+                ),
+            )}
+            {D.owner && !D.demo && (
+              <Form submit={(b) => act("member", b)}>
+                <F type="email" name="email" title="E-mail do gestor" />
+                <button className="primary">Convidar gestor</button>
+              </Form>
+            )}
+            {!T && (
+              <>
+                <Form submit={(b) => act("profile", b)}>
+                  <F title="Nome" name="name" value={D.profile?.name} />
+                  <F title="Perfil" name="handle" value={D.profile?.handle} />
+                  <F title="Rede" name="network" value={D.profile?.network} />
+                  <F
+                    title="Modalidade"
+                    name="mode"
+                    options={["Influencer", "UGC", "Ambas"]}
+                    value={D.profile?.mode}
+                  />
+                  <F
+                    name="portfolio"
+                    optional
+                    title="Portfólio"
+                    type="url"
+                    value={D.profile?.portfolio}
+                  />
+                  <F
+                    name="adult"
+                    type="checkbox"
+                    title="Tenho 18 anos ou mais"
+                  />
+                  <button className="primary">Salvar perfil</button>
+                </Form>
+                <button onClick={() => act("block")}>
+                  {D.blocked ? "Permitir" : "Bloquear"} novos convites
+                </button>
+              </>
+            )}
+          </>
+        )}
+        <div id="modalToast" role="alert" hidden />
+      </div>
+    </dialog>
+  );
+}
+async function init() {
+  await refresh();
+  if (
+    D.guest &&
+    D.autoDemo &&
+    location.pathname != "/entrar" &&
+    !location.pathname.startsWith("/convite/") &&
+    !location.search.includes("org=")
+  ) {
+    await api("login", { action: "demo" });
+    await refresh();
+  }
+  if (location.pathname.startsWith("/convite/"))
+    try {
+      preview = await api(
+        "preview/" + location.pathname.split("/").slice(2).join("/"),
+      );
+    } catch {
+      preview = null;
+    }
+  draw();
+}
+init();
