@@ -15,10 +15,8 @@ try {
   await p.goto(base+"/app");
   await click("Nova campanha");
   await field("name").fill("Teste");
-  await click("Continuar");
   await field("audio").setInputFiles("public/demo.mp3");
   await field("official").fill("https://www.instagram.com/reels/audio/123");
-  await click("Continuar");
   await field("licensed").check();
   await p.locator("dialog .primary").click();
   await click("Salvar e convidar");

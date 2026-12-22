@@ -84,6 +84,8 @@ try {
   assert.equal((await state()).guest, true);
   await field("pin").fill("12345678");
   await p.getByRole("button", { name: "Entrar", exact: true }).click();
+  await p.getByRole("button", { name: "Produtor", exact: true }).click();
+  await p.getByText("Vários artistas", { exact: true }).click();
   await field("user").fill("Equipe QA");
   await field("name").fill("Louder QA");
   await p.getByText("Criar escritório").click();
@@ -124,7 +126,8 @@ try {
   console.log("OK • confirmação em outro navegador e isolamento da sessão");
   for (const [role, label] of [
     ["creator", "Criador"],
-    ["artist", "Artista"],
+    ["artist", "Artista solo"],
+    ["artist", "Vários artistas"],
     ["brand", "Marca"],
   ]) {
     email = randomUUID() + "@example.test";
@@ -136,7 +139,15 @@ try {
       await p.getByRole("button", { name: "Entrar", exact: true }).click();
     };
     await signIn();
-    await p.getByRole("button", { name: label, exact: true }).click();
+    await p
+      .getByRole("button", {
+        name: role === "creator" ? "Criador" : "Produtor",
+        exact: true,
+      })
+      .click();
+    if (role !== "creator") await p.getByText(label, { exact: true }).click();
+    if (label === "Artista solo")
+      await field("url").fill("https://www.instagram.com/teste");
     await field("user").fill("Teste " + label);
     if (role === "creator") {
       await field("handle").fill("@teste");
@@ -146,6 +157,15 @@ try {
     await p.locator("aside .office").waitFor();
     let data = await state();
     assert.equal(data.role, role);
+    assert.equal(data.solo, label === "Artista solo");
+    if (data.solo) {
+      assert.equal(data.artists.length, 1);
+      assert.equal(data.artists[0].verified, false);
+      assert.equal(await p.locator(".artists").count(), 0);
+      await p.getByText("Nova campanha", { exact: true }).click();
+      assert.equal(await field("artist").inputValue(), data.artists[0].id);
+      await p.keyboard.press("Escape");
+    }
     assert.equal(data.team, role !== "creator");
     assert.equal(data.email, email);
     assert.equal(data.campaigns.length, 0);
@@ -177,7 +197,7 @@ try {
       role,
     );
   }
-  assert.equal(orgs.size, 3);
+  assert.equal(orgs.size, 4);
   console.log(
     "OK • Auth simulado, código inválido, entrada, criação, recarga, saída e rejeição de reuso",
   );

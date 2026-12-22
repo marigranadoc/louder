@@ -279,3 +279,62 @@ test("API • isolamento, última vaga, revogação, revisão concorrente e cont
   assert.ok((await req(f.url.slice(5))).error);
   assert.ok((await action("phase", x, { phase: "Aberta" })).error);
 });
+test("Porcentagem por vídeo, teto, aprovação e conferência de receita", async () => {
+  const { mutate } = await import("./campaigns.mjs");
+  const c = {
+    id: "music",
+    name: "Música",
+    share: 1250,
+    cap: 50000,
+    base: 15000,
+    rate: 0,
+    type: "UGC",
+    state: "Aberta",
+    pay: Date.now() + day,
+  };
+  assert.equal(cost(c, 99999), null);
+  assert.equal(cost(c, null, 100000), 27500);
+  assert.equal(cost({ ...c, base: 0 }, null, 4), 1);
+  assert.equal(cost(c, null, 900000), 50000);
+  const i = {
+    id: "item",
+    cid: c.id,
+    state: "Aceito",
+    status: "Em revisão",
+    rev: 1,
+    email: "creator@example.test",
+    history: [],
+  };
+  const o = {
+    owner: "team@example.test",
+    items: [i],
+    campaigns: [c],
+    contacts: [],
+    events: [],
+  };
+  const run = (action, team = true) =>
+    mutate(
+      {
+        s: { org: "test", email: team ? o.owner : i.email },
+        team,
+        o,
+        body: {
+          action,
+          id: i.id,
+          rev: i.rev,
+          confirm: true,
+          source: "Cupom na semana de estreia",
+          revenue: 100000,
+        },
+      },
+      { uuid: () => crypto.randomUUID(), mail: async () => {} },
+    );
+  await run("approve");
+  assert.equal(i.amount, null);
+  await assert.rejects(run("paid"));
+  await assert.rejects(run("revenue", false));
+  await run("revenue");
+  assert.equal(i.amount, 27500);
+  await run("paid");
+  await assert.rejects(run("revenue"));
+});

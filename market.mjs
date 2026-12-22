@@ -151,7 +151,7 @@ export function catalog(rows, s, team) {
         styles: artist.styles?.length ? artist.styles : o.styles || [],
         applied: application?.status,
       };
-      for (const k of "id name type rules goal rights version cancel pay base rate free cap due from to rounds tolerance licenseDays".split(
+      for (const k of "id name type rules goal rights version cancel pay base rate share attribution start preview free cap due from to rounds tolerance licenseDays".split(
         " ",
       ))
         entry[k] = c[k];

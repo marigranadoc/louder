@@ -57,12 +57,13 @@ function termsFor(c, offer = {}) {
   );
   if (offer.base != null) {
     terms.base = int(offer.base);
-    terms.cap = terms.rate ? int(offer.cap, terms.base) : terms.base;
+    terms.cap =
+      terms.rate || terms.share ? int(offer.cap, terms.base) : terms.base;
   }
   if (!post(terms)) {
     terms.rate = 0;
     terms.free = 0;
-    terms.cap = terms.base;
+    if (!terms.share) terms.cap = terms.base;
   }
   check(
     terms.cap > 0 && terms.base <= terms.cap,
@@ -84,6 +85,34 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     const creator = role === "creator";
     if (creator) check(b.adult, "Confirme que você tem 18 anos ou mais.");
     const user = str(b.user);
+    const solo = role === "artist" && b.solo === true;
+    const artists = [];
+    if (solo) {
+      const tags = styles(b.styles);
+      const artist = {
+        id: uuid(),
+        name: str(b.name),
+        styles: tags,
+        genre: tags.join(", "),
+        url: link(b.url),
+        verified: false,
+      };
+      artists.push(artist);
+      if (support)
+        await mail(
+          { demo: false },
+          uuid(),
+          support,
+          "Conferir vínculo " +
+            artist.name +
+            " " +
+            artist.url +
+            " • " +
+            s.org +
+            " " +
+            artist.id,
+        );
+    }
     return {
       styles: styles(b.styles),
       social: social(b),
@@ -110,7 +139,8 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       owner: creator ? null : s.email,
       user: str(b.user),
       members: [],
-      artists: [],
+      artists,
+      solo,
       items: [],
       contacts: [],
       campaigns: [],
@@ -184,6 +214,10 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       return o;
     }
     if (team) {
+      if (o.solo) {
+        o.artists[0].styles = tags;
+        o.artists[0].genre = tags.join(", ");
+      }
       o.styles = tags;
       o.social = social(b);
     } else {
@@ -466,12 +500,37 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           if (i.reading.outside || i.early?.views > i.reading.views)
             str(b.reason);
           i.metric = i.reading;
-          i.amount = cost(c, i.metric.views);
-          i.calculated = now;
+          if (!c.share) {
+            i.amount = cost(c, i.metric.views);
+            i.calculated = now;
+          }
           log("Dados conferidos " + (b.reason || ""));
         } else log("Refazer captura • " + str(b.reason));
         i.reading = null;
         await notify(i, "Conferência de dados atualizada");
+      } else if (a === "revenue") {
+        check(
+          team &&
+            c.share &&
+            checked(i) &&
+            !i.paid &&
+            (i.revenue == null || i.dispute),
+          "Receita indisponível para alteração.",
+        );
+        i.revenue = int(b.revenue);
+        i.source = str(b.source);
+        i.amount = cost(c, null, i.revenue);
+        i.calculated = now;
+        log(
+          "Receita atribuída • " +
+            (i.revenue / 100).toLocaleString("pt-BR", {
+              style: "currency",
+              currency: "BRL",
+            }) +
+            " • " +
+            i.source,
+        );
+        await notify(i, "Cachê calculado sobre a receita atribuída");
       } else if (a === "dispute") {
         check(mine && !i.dispute && !i.received && checked(i));
         check(
@@ -551,8 +610,24 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     else list.unshift(v);
     return o;
   }
+  if (a === "soloMode") {
+    check(
+      owner &&
+        !o.demo &&
+        o.role !== "brand" &&
+        o.artists.length === 1 &&
+        !o.members.length,
+      "A modalidade solo exige um artista e nenhum gestor.",
+    );
+    o.solo = b.solo === true;
+    if (o.solo)
+      o.styles = o.artists[0].styles?.length
+        ? o.artists[0].styles
+        : o.styles || [];
+    return o;
+  }
   if (a === "member") {
-    check(owner && !o.demo);
+    check(owner && !o.demo && !o.solo);
     o.members.push(email(b.email));
     await mail(
       o,
@@ -561,6 +636,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       "Acesse a equipe " + o.name + " em " + base + "/?org=" + s.org,
     );
   } else if (a === "artist") {
+    check(!o.solo, "Esta conta é de artista solo.");
     let artist = {
       id: uuid(),
       name: str(b.name),
@@ -633,6 +709,12 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       "slots",
     ])
       v[k] = int(b[k] || 0);
+    v.share = int(b.share || 0);
+    v.attribution = v.share ? str(b.attribution) : "";
+    check(
+      v.share <= 10000 && (!v.share || (!v.rate && v.cap > v.base)),
+      "Confira a porcentagem e o teto do cachê.",
+    );
     v.audio =
       o.demo && b.audio === "/demo.mp3"
         ? b.audio
@@ -675,7 +757,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           v.cap >= v.base &&
           v.cap &&
           v.budget >= v.cap &&
-          (v.rate || v.cap === v.base) &&
+          (v.share || v.rate || v.cap === v.base) &&
           (!v.rate || post(v)),
         "Confira vagas, orçamento e teto.",
       );

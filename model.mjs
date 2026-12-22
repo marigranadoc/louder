@@ -1,17 +1,24 @@
 export const day = 86400000;
 export const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
 export const live = (i) => ["Convite", "Aceito", "Suspenso"].includes(i.state);
-export const cost = (c, v) =>
-  c.rate && v == null
-    ? null
-    : Math.min(
-        c.cap,
-        c.base +
-          Number(
-            (BigInt(c.rate) * BigInt(Math.max(0, (v || 0) - c.free)) + 500n) /
-              1000n,
-          ),
-      );
+export const cost = (c, v, revenue) =>
+  c.share
+    ? revenue == null
+      ? null
+      : Math.min(
+          c.cap,
+          c.base + Number((BigInt(revenue) * BigInt(c.share) + 5000n) / 10000n),
+        )
+    : c.rate && v == null
+      ? null
+      : Math.min(
+          c.cap,
+          c.base +
+            Number(
+              (BigInt(c.rate) * BigInt(Math.max(0, (v || 0) - c.free)) + 500n) /
+                1000n,
+            ),
+        );
 export const checked = (i) =>
   i.status === "Publicado" || i.status === "Aprovado";
 export const post = (i) => i.type !== "UGC";

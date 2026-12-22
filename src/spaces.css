@@ -1050,3 +1050,208 @@
     gap: 4px;
   }
 }
+.campaignLibrary,
+.composeActions,
+.composeQuote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.campaignLibrary {
+  margin: 8px 0 18px;
+  color: #666;
+}
+.campaignLibrary p {
+  margin: 0;
+}
+.modelShelf {
+  padding: 20px;
+  background: white;
+  border-radius: 18px;
+  margin: 14px 0;
+}
+dialog.composerDialog {
+  width: min(810px, 96vw);
+  max-height: 93dvh;
+  background: #f7f7f7;
+}
+.composerDialog .inner {
+  padding: 22px 24px 0;
+  gap: 10px;
+}
+.composerDialog .composer {
+  display: block;
+}
+.composer [hidden] {
+  display: none !important;
+}
+.composeJump,
+.composeActions {
+  position: sticky;
+  z-index: 3;
+  background: #f7f7f7;
+  padding: 12px 0;
+}
+.composeJump {
+  top: 0;
+  display: flex;
+  gap: 7px;
+  overflow: auto;
+}
+.composeJump button {
+  background: white;
+  border: 1px solid #ddd;
+  padding: 9px 14px;
+  white-space: nowrap;
+  border-radius: 20px;
+  font-size: 13px;
+}
+.composeJump button:hover {
+  color: #bc4700;
+  border-color: #f85f07;
+}
+.composePart {
+  background: white;
+  border: 1px solid #e7e7e7;
+  border-radius: 16px;
+  padding: 21px;
+  margin: 0 0 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  scroll-margin-top: 68px;
+}
+.composePart h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+  letter-spacing: -0.6px;
+  margin: 0;
+}
+.composePart h3 svg {
+  color: #ed5c0a;
+}
+.composePart label,
+.composePart input,
+.composePart select {
+  min-width: 0;
+  max-width: 100%;
+}
+.composePart .pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.composePart audio {
+  height: 38px;
+  width: 100%;
+}
+.composePart small {
+  color: #626262;
+  line-height: 1.45;
+}
+.composeQuote {
+  padding: 14px;
+  border-radius: 12px;
+  background: #fff1e8;
+  color: #91400f;
+  font-size: 14px;
+}
+.composeQuote b {
+  font-size: 18px;
+}
+.composeDates {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.composeActions {
+  bottom: 0;
+  border-top: 1px solid #ddd;
+}
+.composeActions button {
+  padding: 11px 16px;
+  font-weight: 550;
+}
+@media (max-width: 730px) {
+  .composerDialog .inner {
+    padding: 14px 12px 0;
+  }
+  .composePart {
+    padding: 14px;
+  }
+  .composeDates,
+  .composePart .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .composeActions {
+    gap: 4px;
+  }
+  .composeActions button {
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+  .composeJump button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .composePart input[type="file"] {
+    font-size: 12px;
+  }
+  .composePart .player {
+    max-width: 100%;
+  }
+}
+@media (max-width: 520px) {
+  .composeJump {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .composeJump button {
+    border-radius: 9px;
+    padding: 7px 5px;
+  }
+  .composePart {
+    scroll-margin-top: 99px;
+  }
+}
+.producerKind {
+  margin: 0 0 18px;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  font-size: 14px;
+}
+.producerKind label {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  padding: 11px 14px;
+  gap: 12px;
+  border: 1px solid #e1e1e1;
+  border-radius: 13px;
+  cursor: pointer;
+}
+.producerKind label:has(:checked) {
+  border-color: #f85f07;
+  background: #fff6ef;
+}
+.authPanel .producerKind input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #f85f07;
+}
+.producerKind span {
+  font-weight: 600;
+}
+.producerKind small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+  font-weight: 400;
+  color: #666;
+}

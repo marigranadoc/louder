@@ -243,6 +243,7 @@ app.get("/api/state", async (req, res) => {
     social: team ? o.social || {} : profile?.social || {},
     role: team ? o.role || "artist" : "creator",
     team: !!team,
+    solo: !!(team && o.solo),
     owner,
     demo: o.demo,
     name: o.name,

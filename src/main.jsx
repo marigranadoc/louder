@@ -153,7 +153,7 @@ const camp = (i) => {
                 ? "Aguardando dados"
                 : i.status;
 
-const demoRoute = /^\/app\/demo\/(criador|produtor)(?=\/|$)/;
+const demoRoute = /^\/app\/demo\/(criador|produtor|artista)(?=\/|$)/;
 let demoRole = location.pathname.match(demoRoute)?.[1];
 function DemoLinks() {
   return (
@@ -163,6 +163,13 @@ function DemoLinks() {
         <UserRound size={22} />
         <span>
           Demo de criador<small>Veja convites, entregas e cachês</small>
+        </span>
+        <ChevronRight size={17} />
+      </a>
+      <a href="/app/demo/artista">
+        <MicVocal size={22} />
+        <span>
+          Demo de artista solo<small>Divulgue suas próprias músicas</small>
         </span>
         <ChevronRight size={17} />
       </a>
@@ -414,10 +421,7 @@ function SettingsMenu() {
           Perfil e privacidade
         </button>
         <small>Louder</small>
-        <button onClick={() => go("/sistema")}>
-          <LayoutGrid size={16} />
-          Sistema visual
-        </button>
+
         <button onClick={() => show("Ajuda")}>
           <Headset size={16} />
           Ajuda
@@ -459,7 +463,7 @@ function Sidebar() {
           <span>{name[0]}</span>
           <div className="grow">
             <b>{name}</b>
-            <small>{D.profile?.name || D.user}</small>
+            <small>{D.solo ? "Artista solo" : D.profile?.name || D.user}</small>
           </div>
           <ChevronDown size={13} />
         </button>
@@ -482,10 +486,8 @@ function Sidebar() {
       <nav aria-label="Principal">
         {T ? (
           <>
-            <small>Produção</small>
+            <small>{D.solo ? "Meu projeto" : "Produção"}</small>
             {link(nav[0])}
-            {link(["musicas", "Músicas", Music2])}
-            {link(["briefings", "Briefings", FileText])}
             {link(nav[1])}
             {link(["explorar", "Descobrir criadores", Search])}
             {link(nav[4])}
@@ -513,7 +515,7 @@ function Sidebar() {
         {link(["preferencias", "Estilos e redes", AtSign])}
         {link(["mensagens", "Mensagens", MessageCircleMore])}
       </nav>
-      {T && (
+      {T && !D.solo && (
         <div className="artists">
           <div className="between">
             <small>Artistas</small>
@@ -1263,6 +1265,7 @@ function Preferences() {
           <button className="primary">Salvar preferências</button>
         </Form>
         {T &&
+          !D.solo &&
           D.artists.map((a) => (
             <details key={a.id}>
               <summary>
@@ -1547,11 +1550,12 @@ function Discovery() {
                   </div>
                   <div>
                     <strong>
-                      {x.rate ? "Até " : ""}
+                      {x.rate || x.share ? "Até " : ""}
                       {money(x.cap)}
                     </strong>{" "}
                     · Entrega até {date(x.due)}
                   </div>
+                  {x.share > 0 && <small>{shareLabel(x)}</small>}
                   {x.rate > 0 && (
                     <small>
                       {money(x.base)} fixos + {money(x.rate)} por mil views
@@ -1717,7 +1721,7 @@ function CreatorDesk({ invites = false }) {
           <h2>{camp(pick).name}</h2>
           <p>
             {art(camp(pick))?.name} · Entrega até {date(pick.due)} ·{" "}
-            {camp(pick).rate
+            {camp(pick).rate || camp(pick).share
               ? "Até " + money(pick.cap)
               : money(camp(pick).base) + " fixos"}
           </p>
@@ -2024,9 +2028,13 @@ function App() {
             <Top />
             {demoRole && (
               <div className="demoBar">
-                <b>Demo de {demoRole}</b>
-                <a href={T ? "/app/demo/criador" : "/app/demo/produtor"}>
-                  {T ? "Ver como criador" : "Ver como produtor"}
+                <b>Demo de {D.solo ? "artista solo" : demoRole}</b>
+                <a
+                  href={
+                    T && !D.solo ? "/app/demo/criador" : "/app/demo/produtor"
+                  }
+                >
+                  {T && !D.solo ? "Ver como criador" : "Ver como produtor"}
                 </a>
                 <button onClick={() => login({ action: "logout" })}>
                   Sair da demo
@@ -2061,7 +2069,7 @@ function App() {
               ) : page === "mensagens" ? (
                 <InboxPage />
               ) : T && ["musicas", "briefings"].includes(page) ? (
-                <LibraryPage tracks={page === "musicas"} />
+                <Campaigns />
               ) : !T && page === "convites" ? (
                 <CreatorDesk invites />
               ) : ["perfil", "configuracoes"].includes(page) ? (
@@ -2103,10 +2111,8 @@ function App() {
             {[
               nav[0],
               ["explorar", T ? "Criadores" : "Explorar", Search],
-              T
-                ? ["musicas", "Músicas", Music2]
-                : ["convites", "Convites", Inbox],
-              T ? nav[1] : ["entregas", "Vídeos", Clapperboard],
+              T ? nav[1] : ["convites", "Convites", Inbox],
+              T ? nav[3] : ["entregas", "Vídeos", Clapperboard],
               ["mensagens", "Chat", MessageCircleMore],
               ["perfil", "Perfil", UserRound],
             ].map(([p, t, Icon]) => (
@@ -2171,8 +2177,8 @@ function Home() {
   jobs.sort((a, b) => jobRank(a) - jobRank(b) || a.due - b.due);
   return (
     <>
-      <Title title="Painel de produção">
-        {T && (
+      <Title title={D.solo ? "Meus lançamentos" : "Painel de produção"}>
+        {T && !D.solo && (
           <label className="picker">
             <MicVocal size={16} />
             {artist ? A.find((a) => a.id === artist).name : "Todos os artistas"}
@@ -2197,16 +2203,25 @@ function Home() {
         <New />
       </Title>
       <p className="lead">
-        Gerencie o catálogo, os briefings e as entregas da sua equipe.
+        {D.solo
+          ? A[0]?.verified
+            ? "Escolha uma música sua e encontre criadores para divulgá-la."
+            : "Seu perfil artístico está em análise. Você já pode preparar campanhas. Convites e candidaturas serão liberados após a verificação."
+          : "Configure música, briefing, cachê e prazos em uma única campanha."}
       </p>
       <div className="prodLinks">
         {[
-          [Music2, "Músicas", "musicas", C.length + " em campanhas"],
+          [
+            Megaphone,
+            "Campanhas",
+            "campanhas",
+            C.filter((c) => c.state === "Aberta").length + " abertas",
+          ],
           [
             FileText,
-            "Briefings",
-            "briefings",
-            (D.briefs || []).length + " modelos salvos",
+            "Rascunhos",
+            "campanhas?view=list&aba=Rascunho",
+            C.filter((c) => c.state === "Rascunho").length + " para editar",
           ],
           [
             Clapperboard,
@@ -2756,6 +2771,8 @@ function Tabs({ tabs }) {
   );
 }
 function Campaigns() {
+  const [library, pick] = state("");
+
   let tabs = T
     ? [
         "Todas",
@@ -2773,6 +2790,36 @@ function Campaigns() {
       <Title title={q.view === "list" ? "Minhas campanhas" : "Campanhas"}>
         <New />
       </Title>
+      {T && (
+        <div className="campaignLibrary">
+          <p>
+            Crie a campanha com a música, o briefing e as condições de
+            pagamento.
+          </p>
+          <button
+            className="outline"
+            onClick={() => pick(library ? "" : "faixa")}
+          >
+            {library ? "Fechar biblioteca" : "Biblioteca de modelos"}
+          </button>
+        </div>
+      )}
+      {T && library && (
+        <section className="modelShelf">
+          <div className="tabs">
+            {["faixa", "briefing"].map((x) => (
+              <button
+                className={library === x ? "on" : ""}
+                key={x}
+                onClick={() => pick(x)}
+              >
+                {x === "faixa" ? "Faixas" : "Modelos de briefing"}
+              </button>
+            ))}
+          </div>
+          <LibraryPage key={library} tracks={library === "faixa"} />
+        </section>
+      )}
       {q.view === "list" && <Tabs tabs={tabs} />}
       {q.view === "list" && q.aba === "Agenda" ? (
         <Planner embedded />
@@ -2822,7 +2869,7 @@ function Campaign({ c }) {
           </button>
         ) : (
           <>
-            {open(c) && (
+            {open(c) && art(c)?.verified && (
               <button
                 className="primary"
                 onClick={() => show("Convidar", { c })}
@@ -2843,6 +2890,12 @@ function Campaign({ c }) {
           </>
         )}
       </div>
+      {c.state === "Aberta" && !art(c)?.verified && (
+        <p className="lead">
+          O perfil do artista está em análise. Convites e candidaturas só serão
+          liberados após a verificação.
+        </p>
+      )}
       {c.state === "Aberta" && (
         <div className="marketTools">
           <button
@@ -3297,7 +3350,9 @@ function List({ kind, list, embedded }) {
               <div>
                 <b>
                   {pay
-                    ? money(i.amount ?? i.cap)
+                    ? i.amount == null
+                      ? "Até " + money(i.cap)
+                      : money(i.amount)
                     : results
                       ? i.metric
                         ? fmt(i.metric.views) + " views"
@@ -3539,6 +3594,14 @@ function Terms({ c }) {
         {post(c) &&
           "Envie a captura de métricas orgânicas entre 168 e 192 horas após publicar."}
       </p>
+      <b>{payLabel(c)}</b>
+      {c.share > 0 && (
+        <>
+          <p>{shareLabel(c)}</p>
+          <p>{c.attribution}</p>
+          <small>Receita informada pela equipe da campanha.</small>
+        </>
+      )}
       {!!c.rate && (
         <details>
           <summary>Como é calculado?</summary>Base {money(c.base)} +{" "}
@@ -3618,7 +3681,8 @@ function Work({ i, compact }) {
             : i.type === "Reel"
               ? "Reel para publicar no Instagram"
               : "vídeo para publicar no " + i.type}{" "}
-          · {c.rate ? "Até " + money(c.cap) : money(c.base) + " fixos"}
+          ·{" "}
+          {c.rate || c.share ? "Até " + money(c.cap) : money(c.base) + " fixos"}
         </p>
         <p>Prazo de entrega · {time(i.due)} (Brasília)</p>
         {compact ? (
@@ -4151,7 +4215,47 @@ function Item({ i }) {
           )}
           {checked(i) && (
             <>
-              <h2>Apurado · {money(i.amount)}</h2>
+              <h2>
+                {i.amount == null
+                  ? "Aguardando apuração"
+                  : "Apurado · " + money(i.amount)}
+              </h2>
+              {c.share > 0 && (
+                <>
+                  <p>{shareLabel(c)}</p>
+                  <small>{c.attribution}</small>
+                  {i.revenue != null && (
+                    <p>
+                      Receita atribuída · {money(i.revenue)} · {i.source}
+                    </p>
+                  )}
+                  {T && !i.paid && (i.revenue == null || i.dispute) ? (
+                    <Form
+                      submit={(b) =>
+                        update("revenue", {
+                          revenue: Math.round(+b.revenue * 100),
+                          source: b.source,
+                        })
+                      }
+                    >
+                      <F
+                        name="revenue"
+                        type="number"
+                        step=".01"
+                        title="Receita atribuída a este vídeo (R$)"
+                      />
+                      <F name="source" title="Fonte e período da apuração" />
+                      <button className="primary">Calcular cachê</button>
+                    </Form>
+                  ) : (
+                    i.revenue == null && (
+                      <small>
+                        A equipe ainda não informou a receita deste vídeo.
+                      </small>
+                    )
+                  )}
+                </>
+              )}
               {i.licenseEnd && (
                 <small>Direitos válidos até {time(i.licenseEnd)}</small>
               )}
@@ -4264,7 +4368,8 @@ function F({ title, name, type = "text", value, optional, options, ...props }) {
   );
 }
 function Login() {
-  const [kind, setKind] = state("artist");
+  const [kind, setKind] = state("creator"),
+    [business, businessMode] = state("solo");
   if (D.unavailable)
     return (
       <div className="login authPanel">
@@ -4315,8 +4420,7 @@ function Login() {
           <div className="roles">
             {[
               ["creator", "Criador"],
-              ["artist", "Artista"],
-              ["brand", "Marca"],
+              ["producer", "Produtor"],
             ].map(([k, n]) => (
               <button
                 key={k}
@@ -4327,8 +4431,50 @@ function Login() {
               </button>
             ))}
           </div>
+          {kind === "producer" && (
+            <div className="producerKind">
+              <b>Quem você representa?</b>
+              {[
+                ["solo", "Artista solo", "Quero divulgar minhas músicas."],
+                [
+                  "multi",
+                  "Vários artistas",
+                  "Gerencio campanhas de um elenco.",
+                ],
+                ["brand", "Marca", "Quero contratar criadores para uma marca."],
+              ].map(([id, name, hint]) => (
+                <label key={id}>
+                  <input
+                    type="radio"
+                    name="business"
+                    checked={business === id}
+                    onChange={() => businessMode(id)}
+                  />
+                  <span>
+                    <b>{name}</b>
+                    <small>{hint}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
           <Form
-            submit={(b) => act("setup", { ...b, role: kind }, () => go("/"))}
+            submit={(b) =>
+              act(
+                "setup",
+                {
+                  ...b,
+                  role:
+                    kind === "creator"
+                      ? "creator"
+                      : business === "brand"
+                        ? "brand"
+                        : "artist",
+                  solo: kind === "producer" && business === "solo",
+                },
+                () => go("/"),
+              )
+            }
           >
             <F name="user" title="Seu nome" />
             {kind === "creator" ? (
@@ -4346,24 +4492,44 @@ function Login() {
                 <F type="checkbox" name="adult" title="Tenho 18 anos ou mais" />
               </>
             ) : (
-              <F
-                name="name"
-                key={kind}
-                title={
-                  kind === "brand"
-                    ? "Nome da marca"
-                    : "Nome artístico ou escritório"
-                }
-              />
+              <>
+                <F
+                  name="name"
+                  key={business}
+                  title={
+                    business === "brand"
+                      ? "Nome da marca"
+                      : business === "solo"
+                        ? "Nome artístico"
+                        : "Nome do escritório ou produtora"
+                  }
+                />
+                {business === "solo" && (
+                  <>
+                    <F
+                      name="url"
+                      type="url"
+                      title="Link do seu perfil oficial"
+                      placeholder="https://…"
+                    />
+                    <small>
+                      Vamos verificar o vínculo antes de liberar os convites e
+                      as candidaturas.
+                    </small>
+                  </>
+                )}
+              </>
             )}
             <Genres key={"styles-" + kind} />
             <Networks creator={kind === "creator"} />
             <button className="primary">
               {kind === "creator"
                 ? "Criar perfil"
-                : kind === "brand"
-                  ? "Cadastrar marca"
-                  : "Criar escritório"}
+                : business === "solo"
+                  ? "Criar perfil de artista"
+                  : business === "brand"
+                    ? "Cadastrar marca"
+                    : "Criar escritório"}
             </button>
           </Form>
           <button
@@ -4383,7 +4549,7 @@ function Login() {
           <p className="authIntro">
             {sent
               ? "Abra o link recebido neste navegador ou digite o código do e-mail."
-              : "Use seu e-mail para entrar. No primeiro acesso, escolha seu perfil de criador, artista ou marca."}
+              : "Use seu e-mail para entrar. No primeiro acesso, escolha Criador ou Produtor. Artistas e marcas entram por Produtor."}
           </p>
           {D.testDemo && !sent && !p && (
             <>
@@ -4589,7 +4755,7 @@ function Network({ invite }) {
                     />
                   </label>
                 </div>
-                {!!c.rate && o.type !== "UGC" && (
+                {(!!c.share || (!!c.rate && o.type !== "UGC")) && (
                   <label>
                     Teto (R$)
                     <input
@@ -4639,7 +4805,7 @@ function Network({ invite }) {
                   money(
                     sum(ids, (id) => {
                       let o = offers[id];
-                      return c.rate && o?.type !== "UGC"
+                      return c.share || (c.rate && o?.type !== "UGC")
                         ? (o?.cap ?? c.cap)
                         : (o?.base ?? c.base);
                     }),
@@ -4697,259 +4863,474 @@ function Network({ invite }) {
     </>
   );
 }
+function payLabel(c) {
+  return c.share
+    ? c.base
+      ? "Fixo + porcentagem"
+      : "Porcentagem"
+    : c.rate
+      ? c.base
+        ? "Fixo + CPM"
+        : "Só CPM"
+      : "Fixo por vídeo";
+}
+function shareLabel(c) {
+  return (
+    (c.base ? money(c.base) + " + " : "") +
+    (c.share / 100).toLocaleString("pt-BR") +
+    "% da receita atribuída ao vídeo, até " +
+    money(c.cap)
+  );
+}
 function Builder({ c: initial = {} }) {
-  const [c, setSource] = state(initial);
-  let [step, set] = state(0),
-    [view, see] = state(),
+  const c = initial,
     ref = useRef(),
-    [busy, lock] = state(false);
-  async function save(draft, preview = false) {
-    let form = ref.current,
-      b = Object.fromEntries(new FormData(form));
-    b.id = c.id;
-    b.draft = draft;
-    for (let k of ["start", "due", "pay"]) b[k] = stamp(b[k]);
-    for (let k of ["from", "to", "free", "slots"]) b[k] = +b[k];
-    for (let k of ["rounds", "tolerance", "licenseDays"]) b[k] = +b[k];
-    for (let k of ["budget", "rate", "cap", "base"])
-      b[k] = Math.round(100 * b[k]);
-    if (!b.rate) b.cap = b.base;
+    [view, see] = state(null),
+    [busy, lock] = state(false),
+    [audio, setAudio] = state(c.audio || (demoRole ? "/demo.mp3" : "")),
+    [cover, setCover] = state(c.cover || ""),
+    [costs, quote] = state({}),
+    [format, setFormat] = state(c.type || "Reel");
+  const [mode, choose] = state(payLabel(c)),
+    percent = mode.includes("porcentagem") || mode === "Porcentagem",
+    cpm = mode.includes("CPM"),
+    fixed = mode.startsWith("Fixo");
+  const field = (k) => ref.current.elements.namedItem(k);
+  const parts = [
+    "Música",
+    "Briefing",
+    "Cachê e prazos",
+    "Direitos e publicação",
+  ];
+  function jump(i) {
+    ref.current
+      .querySelectorAll(".composePart")
+      [i]?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  function calculate() {
+    const price = fixed ? +field("base").value : 0,
+      slots = +field("slots").value,
+      rate = cpm ? +field("rate").value : 0,
+      cap = cpm || percent ? +field("cap").value : price;
+    quote({
+      max: Math.round(cap * 100) * slots,
+      budget: Math.round(+field("budget").value * 100),
+      rate,
+    });
+  }
+  effect(() => {
+    calculate();
+  }, [mode]);
+  effect(() => {
+    ref.current.closest("dialog").scrollTop = 0;
+  }, [!!view]);
+  function reuse(tracks) {
+    const saved = (tracks ? D.tracks : D.briefs) || [],
+      sources = [
+        ...saved,
+        ...D.campaigns.filter(
+          (x) => x.id !== c.id && (tracks ? x.audio : x.rules),
+        ),
+      ];
+    if (!sources.length) return null;
+    return (
+      <label>
+        {" "}
+        {tracks ? "Reutilizar música" : "Reutilizar briefing"}
+        <select
+          defaultValue=""
+          onChange={(e) => {
+            const x = sources[Number(e.target.value)];
+            if (!x) return;
+            for (const k of tracks
+              ? ["name", "artist", "version", "official", "from", "to"]
+              : [
+                  "goal",
+                  "rules",
+                  "rights",
+                  "type",
+                  "cancel",
+                  "rounds",
+                  "tolerance",
+                  "licenseDays",
+                ]) {
+              if (x[k] != null) field(k).value = x[k];
+            }
+            if (tracks) {
+              if (field("audio")) field("audio").value = "";
+              if (field("cover")) field("cover").value = "";
+              setAudio(x.audio || "");
+              setCover(typeof x.cover === "string" ? x.cover : "");
+            } else {
+              setFormat(x.type);
+              if (x.preview != null) field("preview").checked = !!x.preview;
+            }
+            field("licensed").checked = false;
+            e.target.value = "";
+            calculate();
+          }}
+        >
+          <option disabled value="">
+            Selecionar da biblioteca ou de outra campanha
+          </option>
+          {sources.map((x, i) => (
+            <option key={i} value={i}>
+              {x.name} ·{" "}
+              {i < saved.length ? "Biblioteca" : art(x)?.name + " · " + x.type}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  async function save(draft, publish = false) {
+    if (busy) return;
+    if (!draft && !publish && !ref.current.reportValidity()) return;
     lock(true);
     try {
-      for (let k of ["audio", "cover"])
-        b[k] = b[k].size ? await upload(b[k]) : c[k];
-      if (b.audio && !draft)
-        b.duration = await new Promise((resolve, reject) => {
-          let a = new Audio(b.audio);
-          a.onloadedmetadata = () => resolve(a.duration);
-          a.onerror = () => reject(Error("Áudio inválido"));
-        });
-      if (preview) {
-        if (
-          !b.audio ||
-          !b.licensed ||
-          b.to <= b.from ||
-          b.to > b.duration ||
-          !/^https:\/\//.test(b.official)
-        )
-          throw Error("Confira áudio, link HTTPS e autorização.");
-        see(b);
-        set(3);
-        return;
-      }
-      await act("campaign", b, () => {
-        let x = c.id ? D.campaigns.find((x) => x.id === c.id) : D.campaigns[0];
-        if (artist && x?.artist !== artist) {
-          artist = "";
-          C = D.campaigns;
-          I = D.items;
+      const b = publish ? view : Object.fromEntries(new FormData(ref.current));
+      if (!publish) {
+        b.id = c.id;
+        b.draft = draft;
+        if (!b.name.trim()) throw Error("Informe o nome da faixa para salvar.");
+        for (const k of ["start", "due", "pay"]) b[k] = stamp(b[k]);
+        for (const k of [
+          "from",
+          "to",
+          "free",
+          "slots",
+          "rounds",
+          "tolerance",
+          "licenseDays",
+        ])
+          b[k] = +(b[k] ?? 0);
+        for (const k of ["budget", "rate", "cap", "base"])
+          b[k] = Math.round(100 * (b[k] ?? 0));
+        b.share = percent ? Math.round(100 * Number(b.share)) : 0;
+        if (!fixed) b.base = 0;
+        if (!cpm) {
+          b.rate = 0;
+          b.free = 0;
         }
-        if (!x) return go("/campanhas");
-        go("/campanhas/" + x.id);
-        if (!draft) show("Convidar", { c: x });
-      });
+        if (!percent) b.attribution = "";
+        if (!cpm && !percent) b.cap = b.base;
+        if (
+          (percent &&
+            (!(b.share > 0 && b.share <= 10000) || !b.attribution.trim())) ||
+          (cpm && !(b.rate > 0)) ||
+          (fixed && !(b.base > 0))
+        )
+          throw Error("Confira os valores e as regras do modelo de cachê.");
+        if ((cpm || percent) && b.cap <= b.base)
+          throw Error("O teto precisa superar a parcela fixa.");
+        if (!draft) {
+          if (!b.licensed)
+            throw Error("Confirme a autorização de uso da música.");
+          if (!(b.start < b.due && b.due <= b.pay && b.due > Date.now()))
+            throw Error(
+              "Confira o início, o prazo de entrega e a data de pagamento.",
+            );
+          if (!b.slots || !b.cap || b.cap < b.base || b.cap > b.budget)
+            throw Error("Confira as vagas, o cachê e o orçamento disponível.");
+          if (b.type === "UGC" && b.rate)
+            throw Error("Para UGC sem postagem, use apenas o cachê fixo.");
+          if (!/^https:\/\//.test(b.official))
+            throw Error("Use um link oficial com HTTPS.");
+          if (b.to <= b.from)
+            throw Error("O fim do trecho precisa vir depois do início.");
+        }
+        for (const k of ["audio", "cover"]) {
+          if (b[k]?.size) {
+            const url = await upload(b[k]);
+            b[k] = url;
+            field(k).value = "";
+            if (k === "audio") setAudio(url);
+            else setCover(url);
+          } else b[k] = k === "audio" ? audio : cover;
+        }
+        if (!draft) {
+          if (!b.audio) throw Error("Selecione a música da campanha.");
+          const duration = await new Promise((resolve, reject) => {
+            const a = new Audio(b.audio);
+            a.onloadedmetadata = () => resolve(a.duration);
+            a.onerror = () => reject(Error("Não foi possível ler o áudio."));
+          });
+          if (b.to > duration)
+            throw Error("O trecho ultrapassa a duração da música.");
+          see(b);
+          return;
+        }
+      }
+      await act(
+        "campaign",
+        b,
+        () => {
+          const x = c.id
+            ? D.campaigns.find((x) => x.id === c.id)
+            : D.campaigns[0];
+          if (artist && x?.artist !== artist) {
+            artist = "";
+            C = D.campaigns;
+            I = D.items;
+          }
+          if (!x) return go("/campanhas");
+          go("/campanhas/" + x.id);
+          if (!draft && !b.listed && art(x)?.verified)
+            show("Convidar", { c: x });
+        },
+        draft
+          ? "Rascunho salvo"
+          : !art(b)?.verified
+            ? "Campanha salva. Aguardando verificação do artista."
+            : b.listed
+              ? "Campanha publicada"
+              : "Campanha salva",
+      );
     } catch (e) {
       toast(e.message);
     } finally {
       lock(false);
     }
   }
-  let f = (name, title, type = "text", def, props = {}) => (
-      <F {...{ name, title, type }} value={c[name] ?? def} {...props} />
-    ),
-    num = (n, t, d) =>
-      f(n, t, "number", c[n] != null ? c[n] / 100 : d, {
-        value: c[n] != null ? c[n] / 100 : d,
-        step: ".01",
-      });
+  const f = (name, title, type = "text", def, props = {}) => (
+    <F {...{ name, title, type }} value={c[name] ?? def} {...props} />
+  );
+  const num = (n, t, d) =>
+    f(n, t, "number", d, { value: c[n] != null ? c[n] / 100 : d, step: ".01" });
   return (
-    <>
-      <small>
-        {step + 1} de 4 ·{" "}
-        {
-          [
-            "Faixa e objetivo",
-            "Entrega e valores",
-            "Regras e uso",
-            "Prévia do convite",
-          ][step]
-        }{" "}
-        · Horário de Brasília
-      </small>
-      <form
-        ref={ref}
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          for (let field of ref.current.elements) {
-            if (!field.closest("[hidden]") && !field.reportValidity()) return;
-          }
-          if (step === 3) save(false);
-          else if (step === 2) save(false, true);
-          else set(step + 1);
-        }}
-      >
-        <div hidden={step !== 0}>
-          {!c.id && (D.tracks?.length > 0 || D.briefs?.length > 0) && (
-            <div className="pair">
-              {D.tracks?.length > 0 && (
-                <label>
-                  Faixa da biblioteca
-                  <select
-                    defaultValue=""
-                    onChange={(e) => {
-                      const x = D.tracks.find((z) => z.id === e.target.value);
-                      if (!x) return;
-                      const { id, updated, ...v } = x;
-                      setSource({ ...c, ...v });
-                      for (let k of [
-                        "name",
-                        "artist",
-                        "version",
-                        "official",
-                        "from",
-                        "to",
-                      ])
-                        ref.current.elements.namedItem(k).value = x[k] ?? "";
-                    }}
-                  >
-                    <option value="" disabled>
-                      Selecionar música
-                    </option>
-                    {D.tracks.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {D.briefs?.length > 0 && (
-                <label>
-                  Modelo de briefing
-                  <select
-                    defaultValue=""
-                    onChange={(e) => {
-                      const x = D.briefs.find((z) => z.id === e.target.value);
-                      if (!x) return;
-                      for (let k of ["goal", "rules", "rights", "type"])
-                        ref.current.elements.namedItem(k).value = x[k];
-                    }}
-                  >
-                    <option value="" disabled>
-                      Selecionar modelo
-                    </option>
-                    {D.briefs.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-          )}
-          <F
-            name="artist"
-            title="Artista"
-            options={A.map((a) => [a.id, a.name])}
-            value={c.artist || artist}
-          />
-          <label className="optMarket">
-            <input type="checkbox" name="listed" defaultChecked={c.listed} />
-            Abrir candidaturas e compartilhar áudio, capa, briefing e cachê com
-            criadores da Louder
-          </label>
-          {f("name", "Nome da faixa")}
-          {f("version", "Versão", "text", "Original")}
-          {f("goal", "Objetivo", "text", "Divulgar a faixa")}
-          {f("owner", "Responsável", "text", D.user)}
-          <div className="pair">
-            {num("budget", "Orçamento (R$)", 5000)}
-            {f("slots", "Vagas", "number", 10)}
-          </div>
-          {["start", "due", "pay"].map((n, j) => (
-            <F
-              key={n}
-              type="datetime-local"
-              name={n}
-              title={
-                [
-                  "Liberação e início",
-                  "Prazo de entrega",
-                  "Vencimento externo",
-                ][j]
-              }
-              value={local(c[n] || Date.now() + [0, 10, 30][j] * day)}
-            />
+    <form
+      className="composer"
+      ref={ref}
+      noValidate
+      onInput={calculate}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(false, !!view);
+      }}
+    >
+      <div hidden={!!view}>
+        <div className="composeJump">
+          {parts.map((name, i) => (
+            <button type="button" key={name} onClick={() => jump(i)}>
+              {i + 1}. {name}
+            </button>
           ))}
-          <F
-            name="cover"
-            type="file"
-            title="Capa (opcional)"
-            accept="image/*"
-            optional
-          />
         </div>
-        <div hidden={step !== 1}>
-          <F
-            name="type"
-            title="Formato por pessoa"
-            options={["Reel", "TikTok", "UGC"]}
-            value={c.type}
-          />
-          <F
-            name="audio"
-            title={
-              c.audio
-                ? "Áudio selecionado · substituir (opcional)"
-                : "Áudio privado (até 15 MB)"
-            }
-            type="file"
-            accept="audio/*"
-            optional
-          />
+        <section className="composePart">
+          <h3>
+            <Music2 size={19} />
+            Música
+          </h3>
+          {reuse(true)}
+          <div className="pair">
+            {D.solo ? (
+              <>
+                <input type="hidden" name="artist" defaultValue={A[0].id} />
+                <label>
+                  Artista
+                  <input readOnly value={A[0].name} />
+                </label>
+              </>
+            ) : (
+              <F
+                name="artist"
+                title="Artista"
+                options={A.map((a) => [a.id, a.name])}
+                value={c.artist || artist}
+              />
+            )}
+            {f("owner", "Responsável", "text", D.user)}
+          </div>
+          <div className="pair">
+            {f("name", "Nome da faixa")}
+            {f("version", "Versão", "text", "Original")}
+          </div>
+          {demoRole ? (
+            <small>
+              Áudio de exemplo da demo. Na conta conectada você pode enviar
+              música e capa.
+            </small>
+          ) : (
+            <div className="pair">
+              <F
+                name="audio"
+                title={
+                  demoRole
+                    ? "Áudio de exemplo da demo"
+                    : audio
+                      ? "Substituir áudio"
+                      : "Arquivo de áudio"
+                }
+                type="file"
+                accept="audio/*"
+                optional
+                disabled={!!demoRole}
+              />
+              <F
+                name="cover"
+                title={cover ? "Substituir capa" : "Capa (opcional)"}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                optional
+                disabled={!!demoRole}
+              />
+            </div>
+          )}{" "}
+          {audio && <audio controls preload="metadata" src={audio} />}
           {f(
             "official",
-            "Link oficial ou referência liberada",
+            "Link oficial da música ou referência autorizada",
             "url",
-            undefined,
-            { optional: true },
+            demoRole ? "https://www.instagram.com/" : undefined,
+            { placeholder: "https://" },
           )}
           <div className="pair">
-            {f("from", "Início (s)", "number", 0)}
-            {f("to", "Fim (s)", "number", 12)}
-            {num("base", "Fixo (R$)", 250)}
-            {num("rate", "CPM (R$)", 0)}
-            {f("free", "Franquia (views)", "number", 0)}
-            {num("cap", "Teto com CPM (R$)", 450)}
+            {f("from", "Início do trecho (s)", "number", 0)}
+            {f("to", "Fim do trecho (s)", "number", 12)}
+          </div>
+        </section>
+        <section className="composePart">
+          <h3>
+            <FileText size={19} />
+            Briefing
+          </h3>
+          {reuse(false)}
+          <div className="pair">
+            {f("goal", "Objetivo", "text", "Divulgar a faixa")}
+            <F
+              name="type"
+              title="Formato por criador"
+              options={["Reel", "TikTok", "UGC"]}
+              value={c.type}
+              onChange={(e) => setFormat(e.target.value)}
+            />
+          </div>
+          {f(
+            "rules",
+            "O que o criador deve gravar?",
+            "textarea",
+            "Use #publi e o áudio oficial. Corte no refrão.",
+            { rows: 4 },
+          )}
+          <div className="pair">
+            {f("rounds", "Rodadas de ajustes", "number", 2)}
+            {f("tolerance", "Tolerância do trecho (s)", "number", 1)}
           </div>
           <F
             name="preview"
             type="checkbox"
             optional
-            title="Exigir prévia"
+            title="Pedir uma prévia antes da publicação"
             defaultChecked={c.preview}
           />
-        </div>
-        <div hidden={step !== 2}>
+        </section>
+        <section className="composePart">
+          <h3>
+            <Wallet size={19} />
+            Cachê e prazos
+          </h3>
+          <label>
+            Modelo de remuneração
+            <select
+              name="model"
+              value={mode}
+              onChange={(e) => choose(e.target.value)}
+            >
+              {[
+                "Fixo por vídeo",
+                "Fixo + CPM",
+                "Só CPM",
+                "Porcentagem",
+                "Fixo + porcentagem",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
           <div className="pair">
-            {f("rounds", "Rodadas de ajustes", "number", 2)}
-            {f("tolerance", "Tolerância (s)", "number", 1)}
+            {num("budget", "Orçamento total (R$)", 5000)}
+            {f("slots", "Vagas", "number", 10, { min: 1 })}
+            {fixed && (
+              <React.Fragment key="base">
+                {num("base", "Fixo por vídeo (R$)", 250)}
+              </React.Fragment>
+            )}
+            {cpm && (
+              <React.Fragment key="rate">
+                {num("rate", "Por mil visualizações (R$)", 10)}
+                {f("free", "Views sem CPM", "number", 0)}
+              </React.Fragment>
+            )}
+            {percent && (
+              <React.Fragment key="share">
+                {f("share", "Percentual da receita (%)", "number", 10, {
+                  value: c.share ? c.share / 100 : 10,
+                  min: 0.01,
+                  max: 100,
+                  step: ".01",
+                })}
+              </React.Fragment>
+            )}
+            {(cpm || percent) && (
+              <React.Fragment key="cap">
+                {num("cap", "Teto total por vídeo (R$)", 450)}
+              </React.Fragment>
+            )}
           </div>
-          {f("licenseDays", "Licença de UGC (dias)", "number", 30)}
-          {f(
-            "rules",
-            "Briefing, ritmo, duração e publicidade",
-            "textarea",
-            "Use #publi e o áudio oficial. Corte no refrão.",
+          {cpm && (
+            <small>
+              O CPM é calculado sobre as visualizações acima da franquia, com as
+              métricas conferidas após 7 dias. Requer Reel ou TikTok.
+            </small>
           )}
+          {percent && (
+            <>
+              {f(
+                "attribution",
+                "Como a receita será atribuída e por quanto tempo?",
+                "textarea",
+                c.attribution ||
+                  "Vendas pelo cupom exclusivo do criador nos primeiros 7 dias, descontados os cancelamentos.",
+              )}
+              <small>
+                A equipe informa a receita e a fonte após a aprovação. A Louder
+                calcula o cachê respeitando o teto.
+              </small>
+            </>
+          )}
+          <div className="composeQuote">
+            Total máximo para todas as vagas <b>{money(costs.max || 0)}</b>
+            {costs.max > costs.budget && (
+              <small>
+                O orçamento pode acabar antes de preencher as vagas.
+              </small>
+            )}
+          </div>
+          <small>Horários de Brasília</small>
+          <div className="composeDates">
+            {["start", "due", "pay"].map((n, j) => (
+              <F
+                key={n}
+                type="datetime-local"
+                name={n}
+                title={["Início", "Entrega até", "Pagamento até"][j]}
+                value={local(c[n] || Date.now() + [0, 10, 30][j] * day)}
+              />
+            ))}
+          </div>
+        </section>
+        <section className="composePart">
+          <h3>
+            <Megaphone size={19} />
+            Direitos e publicação
+          </h3>
           {f(
             "rights",
             "Canais, duração, edição, crédito e território",
             "textarea",
             "Uso orgânico no perfil combinado por 30 dias no Brasil. Sem edição, exclusividade ou mídia paga.",
           )}
+          {f("licenseDays", "Licença de UGC (dias)", "number", 30)}
           {f(
             "cancel",
             "Cancelamento",
@@ -4958,38 +5339,74 @@ function Builder({ c: initial = {} }) {
           )}
           <F
             type="checkbox"
+            name="listed"
+            title="Abrir candidaturas e mostrar áudio, capa, briefing e cachê no marketplace"
+            defaultChecked={c.listed}
+            optional
+          />
+          <small>
+            Se deixar desmarcado, só os criadores convidados terão acesso.
+          </small>
+          <F
+            type="checkbox"
             name="licensed"
             title="Confirmo autorização da composição, gravação e sincronização para estes usos e territórios."
             optional
           />
-        </div>
-        {step === 3 && (
-          <>
-            <h2>{view.name}</h2>1 {view.type} · {view.rate ? "Até " : ""}
-            {money(view.cap)}
-            <Player c={view} />
-            <Terms c={view} />
-          </>
-        )}
-        <div className="actions">
-          <button disabled={busy} className="primary">
-            {step === 3
-              ? "Salvar e convidar"
-              : step === 2
-                ? "Revisar"
-                : "Continuar"}
-          </button>
-          {step > 0 && (
-            <button type="button" onClick={() => set(step - 1)}>
-              Voltar
-            </button>
+        </section>
+      </div>
+      {view && (
+        <section className="composePart">
+          <small>
+            Revisão ·{" "}
+            {view.listed ? "Candidaturas abertas" : "Somente por convite"}
+            {!art(view)?.verified &&
+              " · Disponível após a verificação do artista"}
+          </small>
+          <h2>
+            {art(view)?.name} · {view.name}
+          </h2>
+          <p>
+            {view.slots} vagas · {view.type} ·{" "}
+            {view.rate || view.share ? "Até " : ""}
+            {money(view.cap)} por criador · Orçamento de {money(view.budget)}
+          </p>
+          <p>
+            Início em {time(view.start)} · Entrega até {time(view.due)}
+          </p>
+          {view.rate > 0 && (
+            <p>
+              Fixo de {money(view.base)} + {money(view.rate)} por mil views
+              acima de {view.free}.
+            </p>
           )}
+          <Player c={view} />
+          <Terms c={view} />
+        </section>
+      )}
+      <div className="composeActions">
+        {view ? (
+          <button type="button" disabled={busy} onClick={() => see(null)}>
+            Editar informações
+          </button>
+        ) : (
           <button disabled={busy} type="button" onClick={() => save(true)}>
             Salvar rascunho
           </button>
-        </div>
-      </form>
-    </>
+        )}
+        <button disabled={busy} className="primary">
+          {busy
+            ? "Aguarde…"
+            : view
+              ? !art(view)?.verified
+                ? "Salvar campanha"
+                : view.listed
+                  ? "Publicar campanha"
+                  : "Salvar e convidar"
+              : "Revisar campanha"}
+        </button>
+      </div>
+    </form>
   );
 }
 function DesignSystem() {
@@ -5271,7 +5688,7 @@ function Poster({ c }) {
         <h2>{c.name}</h2>
         {art(c).name}
         <strong>
-          {c.rate ? "Até " : ""}
+          {c.rate || c.share ? "Até " : ""}
           {money(c.cap)}
         </strong>
         <small>
@@ -5310,7 +5727,7 @@ function Catalog({ list }) {
         normal(c.name + " " + art(c).name).includes(normal(q.busca))) &&
       (!q.rede || q.rede === c.type) &&
       (!q.genero || q.genero === art(c).genre) &&
-      (!q.modelo || (c.rate ? "CPM" : "Fixo") === q.modelo) &&
+      (!q.modelo || payLabel(c) === q.modelo) &&
       (!q.ate || local(c.due).slice(0, 10) <= q.ate) &&
       (!q.salvos || saved.includes(c.id)),
   );
@@ -5406,7 +5823,17 @@ function Catalog({ list }) {
           />
           {[
             ["rede", "Formato", ["Reel", "TikTok", "UGC"]],
-            ["modelo", "Cachê", ["Fixo", "CPM"]],
+            [
+              "modelo",
+              "Cachê",
+              [
+                "Fixo por vídeo",
+                "Fixo + CPM",
+                "Só CPM",
+                "Porcentagem",
+                "Fixo + porcentagem",
+              ],
+            ],
             [
               "genero",
               "Gênero",
@@ -5503,7 +5930,7 @@ function Catalog({ list }) {
             </div>
             <p>{focus.rules}</p>
             <strong>
-              {focus.rate ? "Até " : ""}
+              {focus.rate || focus.share ? "Até " : ""}
               {money(focus.cap)}
             </strong>
             <div className="detailRows">
@@ -5570,7 +5997,7 @@ function Catalog({ list }) {
                   </div>
                   <div className="between">
                     <b>
-                      {c.rate ? "Até " : ""}
+                      {c.rate || c.share ? "Até " : ""}
                       {money(c.cap)} por {c.type}
                     </b>
                     <small>
@@ -5610,12 +6037,16 @@ function SearchUI() {
       ]),
     ...(T
       ? [
-          [
-            "Ações",
-            "Cadastrar artista",
-            MicVocal,
-            () => show("Cadastrar artista"),
-          ],
+          ...(D.solo
+            ? []
+            : [
+                [
+                  "Ações",
+                  "Cadastrar artista",
+                  MicVocal,
+                  () => show("Cadastrar artista"),
+                ],
+              ]),
           [
             "Ações",
             "Nova campanha",
@@ -5741,11 +6172,13 @@ function AccountPage({ settings }) {
             () => show("Perfil"),
           ],
           [
-            "Escritório",
+            D.solo ? "Perfil artístico" : T ? "Escritório" : "Conta",
             D.owner
               ? D.role === "brand"
                 ? "Marca"
-                : "Artista"
+                : D.solo
+                  ? "Artista solo"
+                  : "Produtor"
               : T
                 ? "Gestor"
                 : "Criador",
@@ -5762,11 +6195,24 @@ function AccountPage({ settings }) {
             <ChevronRight size={16} />
           </button>
         ))}
+        {D.owner && !D.demo && D.role !== "brand" && A.length === 1 && (
+          <button
+            className="setting"
+            onClick={() => act("soloMode", { solo: !D.solo }, () => {})}
+          >
+            <div>
+              <b>
+                {D.solo
+                  ? "Gerenciar vários artistas"
+                  : "Usar como artista solo"}
+              </b>
+              <small>Seu catálogo e suas campanhas serão mantidos.</small>
+            </div>
+            <ChevronRight />
+          </button>
+        )}
         <h2>Aplicativo</h2>
-        <button className="setting" onClick={() => go("/sistema")}>
-          Sistema visual
-          <ChevronRight />
-        </button>
+
         <button className="setting" onClick={() => show("Ajuda")}>
           Ajuda
           <ChevronRight />
@@ -5777,7 +6223,7 @@ function AccountPage({ settings }) {
     [AtSign, "Estilos e redes sociais", () => go("/preferencias")],
     [UserRound, "Perfil e privacidade", () => show("Perfil")],
     [AtSign, "Minha conta", () => show("Conta")],
-    [LayoutGrid, "Sistema visual", () => go("/sistema")],
+
     [Headset, "Ajuda", () => show("Ajuda")],
   ];
   return (
@@ -5888,13 +6334,15 @@ function Modal() {
       }}
       aria-label={t}
       className={
-        t === "Ajuda"
-          ? "drawer help"
-          : t === "Entrega"
-            ? "drawer"
-            : t === "Busca"
-              ? "palette"
-              : ""
+        t === "Nova campanha"
+          ? "composerDialog"
+          : t === "Ajuda"
+            ? "drawer help"
+            : t === "Entrega"
+              ? "drawer"
+              : t === "Busca"
+                ? "palette"
+                : ""
       }
     >
       <div className="inner">
@@ -6079,7 +6527,7 @@ function Modal() {
             <p>
               {D.name} · {D.email}
             </p>
-            {D.demo && (
+            {D.demo && !D.solo && (
               <>
                 <small>Demonstração · Dados fictícios</small>
                 {T ? (
@@ -6123,10 +6571,11 @@ function Modal() {
             <button className="outline" onClick={() => show("Conta")}>
               Minha conta
             </button>
-            <button onClick={() => go("/sistema")}>
-              <LayoutGrid />
-              Sistema visual
+
+            <button onClick={() => go("/preferencias")}>
+              Estilos e redes sociais
             </button>
+            <button onClick={() => go("/configuracoes")}>Configurações</button>
             {nav.slice(4).map(
               ([p, n]) =>
                 (T || p !== "rede") && (
@@ -6135,7 +6584,7 @@ function Modal() {
                   </button>
                 ),
             )}
-            {D.owner && !D.demo && (
+            {D.owner && !D.demo && !D.solo && (
               <Form submit={(b) => act("member", b)}>
                 <F type="email" name="email" title="E-mail do gestor" />
                 <button className="primary">Convidar gestor</button>

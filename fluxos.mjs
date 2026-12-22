@@ -155,6 +155,8 @@ test("Fluxos complementares", async (t) => {
         .at(-1);
       await field("pin").fill(pin);
       await p.getByRole("button", { name: "Entrar", exact: true }).click();
+      await p.getByRole("button", { name: "Produtor", exact: true }).click();
+      await p.getByText("Vários artistas", { exact: true }).click();
       await field("user").fill("Equipe QA");
       await field("name").fill("Escritório QA");
       await p.getByText("Criar escritório").click();

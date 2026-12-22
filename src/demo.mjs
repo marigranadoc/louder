@@ -2,7 +2,9 @@ import { marketAction, catalog } from "../market.mjs";
 import { seed } from "../seed.mjs";
 import { live } from "../model.mjs";
 import { mutate } from "../campaigns.mjs";
-const key = "louder.preview.v1";
+const key = location.pathname.startsWith("/app/demo/artista")
+  ? "louder.preview.solo.v1"
+  : "louder.preview.v1";
 export function existing() {
   return !!sessionStorage.getItem(key);
 }
@@ -73,6 +75,7 @@ export async function previewApi(path, data = {}) {
     org: s.org,
     email: s.email,
     team: !!team,
+    solo: !!(team && o.solo),
     styles: team ? o.styles || [] : o.profiles?.[s.email]?.styles || [],
     social: team ? o.social || {} : o.profiles?.[s.email]?.social || {},
     owner,
@@ -141,13 +144,21 @@ export function enterDemo(role) {
       }),
     );
   }
+  if (role === "artista" && !o.solo) {
+    o.solo = true;
+    o.artists = o.artists.slice(0, 1);
+    o.name = o.user = o.artists[0].name;
+    o.styles = o.artists[0].styles;
+    o.campaigns = o.campaigns.filter((c) => c.artist === o.artists[0].id);
+    o.items = o.items.filter((i) => o.campaigns.some((c) => c.id === i.cid));
+  }
   const lastThread = sessionStorage.getItem("louder.preview.thread");
   const creator =
     o.items.find((i) => i.id === lastThread && i.state === "Aceito") ||
     o.items.find((i) => i.state === "Convite") ||
     o.items.find(live);
   const email =
-    role === "produtor"
+    role !== "criador"
       ? o.owner
       : existing?.s?.email && existing.s.email !== o.owner
         ? existing.s.email
