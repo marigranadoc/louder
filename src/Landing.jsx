@@ -25,6 +25,7 @@ import {
   Radio,
 } from "lucide-react";
 import "./landing.css";
+import { Ideas, Budget, Results } from "./Guide.jsx";
 const formats = [
   [
     "Cover acústico",
@@ -59,6 +60,23 @@ const formats = [
 ];
 const faqs = [
   [
+    "O que já posso testar sem cadastro?",
+    "Monte um briefing nesta página, simule o orçamento e baixe o arquivo. Em /app, explore os dados fictícios como equipe ou criador. A demonstração mantém as alterações só na sessão da aba e não envia convites reais.",
+  ],
+  [
+    "O Louder encontra criadores para mim?",
+    "A equipe convida pessoas da própria rede. Você escolhe quem combina com a faixa e acompanha cada proposta. O acesso às campanhas é por convite.",
+  ],
+  [
+    "Qual a diferença entre UGC e um post?",
+    "No UGC, o criador produz um arquivo para a equipe usar nos canais combinados. Em Reels e TikTok, o criador publica no próprio perfil e envia o link. Combine separadamente qualquer uso em anúncios.",
+  ],
+  [
+    "Como testar o lado do criador?",
+    "Na demonstração, abra Minha conta no topo da barra lateral e selecione um perfil de criador. Para retornar, abra Minha conta e escolha Voltar ao escritório.",
+  ],
+
+  [
     "Quem pode usar o Louder?",
     "Artistas, marcas e equipes de lançamento podem organizar campanhas. Criadores e músicos recebem convites para participar de cada projeto.",
   ],
@@ -87,7 +105,7 @@ function Landing() {
     [menu, toggle] = useState(false),
     [mode, setMode] = useState(0),
     [track, setTrack] = useState(""),
-    [genre, choose] = useState(2),
+    [genre, choose] = useState(0),
     dialog = useRef(),
     touch = useRef();
   const shift = (d) => setActive((i) => (i + d + 3) % 3);
@@ -106,15 +124,22 @@ function Landing() {
     document.querySelectorAll(".appear").forEach((e) => ob.observe(e));
     return () => ob.disconnect();
   }, []);
+  const [terms, setTerms] = useState({}),
+    [budget, setBudget] = useState("");
+  const open = () => {
+    dialog.current.showModal();
+    dialog.current.scrollTop = 0;
+  };
   const brief = [
     "Briefing musical • " + track,
     "Formato: " + formats[genre][0],
     formats[genre][1],
-    "Trecho e duração:",
-    "Canal de publicação:",
-    "Prazo de entrega:",
-    "Cachê e forma de pagamento:",
-    "Permissão de uso e créditos:",
+    "Trecho e duração: " + (terms.audio || "A definir"),
+    "Canal ou entrega: " + (terms.channel || "A definir"),
+    "Prazo de entrega: " + (terms.date || "A definir"),
+    "Cachê e forma de pagamento: " + (budget || terms.fee || "A combinar"),
+    "Permissão de uso e créditos: " +
+      (terms.rights || "A definir antes da publicação"),
   ].join("\n\n");
   return (
     <>
@@ -131,13 +156,15 @@ function Landing() {
             <a href="#criadores" onClick={() => setMode(1)}>
               Para criadores
             </a>
+            <a href="#formatos">Formatos</a>
+            <a href="#caches">Cachês</a>
             <a href="#duvidas">Dúvidas</a>
           </div>
           <a className="login" href="/app">
-            Entrar
+            Ver demo
           </a>
           <a className="btn dark" href="#campanha">
-            Criar campanha <ArrowUpRight size={16} />
+            Criar briefing <ArrowUpRight size={16} />
           </a>
           <button
             className="menu"
@@ -165,7 +192,7 @@ function Landing() {
             id="campanha"
             onSubmit={(e) => {
               e.preventDefault();
-              if (track.trim()) dialog.current.showModal();
+              if (track.trim()) open();
             }}
           >
             <Music2 size={20} />
@@ -179,7 +206,7 @@ function Landing() {
               onChange={(e) => setTrack(e.target.value)}
             />
             <button className="btn">
-              Criar campanha <ArrowRight size={17} />
+              Criar briefing <ArrowRight size={17} />
             </button>
           </form>
           <div className="sub">
@@ -228,7 +255,7 @@ function Landing() {
           </div>
           <div className="mini">
             <div>
-              <small>Views · exemplo</small>
+              <small>Visualizações · exemplo</small>
               <strong>128.450</strong>
             </div>
             <svg viewBox="0 0 120 45" aria-hidden="true">
@@ -336,7 +363,7 @@ function Landing() {
             </div>
           ))}
           <a className="btn dark" href="/app">
-            {mode ? "Acessar meus convites" : "Abrir o Louder"}
+            {mode ? "Explorar demonstração" : "Explorar o painel"}
             <ArrowRight size={17} />
           </a>
         </div>
@@ -353,6 +380,37 @@ function Landing() {
           <small>Prévia com dados ilustrativos</small>
         </div>
       </div>
+      <Ideas
+        formats={formats}
+        start={(i) => {
+          choose(i);
+          open();
+        }}
+      />
+      <Budget
+        start={(n, v, pay, c, k) => {
+          setBudget(
+            n +
+              (n === 1
+                ? " criador · 1 post · "
+                : " criadores · 1 post por pessoa · ") +
+              ["Fixo", "CPM", "Fixo + CPM"][k] +
+              " · R$ " +
+              c.base / 100 +
+              " fixos + R$ " +
+              c.rate / 100 +
+              " por mil visualizações · teto de R$ " +
+              c.cap / 100 +
+              " por post · estimativa de R$ " +
+              (pay * n) / 100 +
+              " para " +
+              v +
+              " visualizações por post.",
+          );
+          open();
+        }}
+      />
+      <Results />
       <div className="faq wrap appear" id="duvidas">
         <h2>Perguntas frequentes</h2>
         {faqs.map(([q, a]) => (
@@ -372,9 +430,16 @@ function Landing() {
         </a>
       </div>
       <footer className="wrap">
+        <div className="footLinks">
+          <a href="#como">Como funciona</a>
+          <a href="#formatos">Formatos</a>
+          <a href="#caches">Simulador</a>
+          <a href="#resultados">Resultados</a>
+          <a href="#duvidas">Dúvidas</a>
+        </div>
         <img width="102" src="/Louder-05.svg" alt="Louder" />
         <a href="/app">
-          Entrar no Louder <ArrowUpRight size={17} />
+          Ver demonstração <ArrowUpRight size={17} />
         </a>
       </footer>
       <dialog ref={dialog}>
@@ -386,7 +451,16 @@ function Landing() {
           <X />
         </button>
         <small>BRIEFING MUSICAL</small>
-        <h2>{track}</h2>
+        <h2>Monte seu briefing</h2>
+        <label className="field">
+          Nome ou link da música
+          <input
+            value={track}
+            placeholder="Qual é a faixa?"
+            maxLength={300}
+            onChange={(e) => setTrack(e.target.value)}
+          />
+        </label>
         <p>Escolha o formato para começar seu rascunho.</p>
         <div className="options">
           {formats.map(([f], i) => (
@@ -401,16 +475,53 @@ function Landing() {
           ))}
         </div>
         <p>{formats[genre][1]}</p>
+        {[
+          ["audio", "Trecho e duração", "Ex. 0:42 a 0:57, início do refrão"],
+          ["channel", "Canal ou entrega", "Reels, TikTok ou arquivo UGC"],
+          ["date", "Prazo", "Data e horário da entrega"],
+          [
+            "rights",
+            "Uso e créditos",
+            "Ex. repost orgânico por 30 dias, marcar o artista",
+          ],
+        ].map(([k, label, ph]) => (
+          <label className="field" key={k}>
+            {label}
+            <input
+              placeholder={ph}
+              value={terms[k] || ""}
+              onChange={(e) => setTerms({ ...terms, [k]: e.target.value })}
+            />
+          </label>
+        ))}
+        <label className="field">
+          Cachê e condições
+          <textarea
+            rows={budget ? 4 : 2}
+            placeholder="Ex. R$ 250 por post aprovado"
+            value={budget || terms.fee || ""}
+            onChange={(e) => {
+              setBudget("");
+              setTerms({ ...terms, fee: e.target.value });
+            }}
+          />
+        </label>
+        {!track.trim() && <p>Informe a música para baixar o briefing.</p>}
         <a
           className="btn"
-          href={"data:text/plain;charset=utf-8," + encodeURIComponent(brief)}
+          aria-disabled={!track.trim()}
+          href={
+            track.trim()
+              ? "data:text/plain;charset=utf-8," + encodeURIComponent(brief)
+              : undefined
+          }
           download="Briefing-Louder.txt"
         >
           <Download size={17} />
           Baixar briefing
         </a>
         <a className="access" href="/app">
-          Entrar no app <ArrowRight size={16} />
+          Ver demonstração <ArrowRight size={16} />
         </a>
       </dialog>
     </>
