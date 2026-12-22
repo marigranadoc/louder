@@ -88,6 +88,36 @@ try {
   );
   await request("home", "action", setup);
   await request("other", "action", { ...setup, visible: false });
+  const media = async (remove = false) => {
+    const body = new FormData();
+    if (remove) body.append("remove", "1");
+    else
+      body.append(
+        "file",
+        new Blob(["sample"], { type: "video/mp4" }),
+        "sample.mp4",
+      );
+    assert.equal(
+      (
+        await fetch("http://127.0.0.1:3948/api/showcase", {
+          method: "POST",
+          headers: { cookie: "sid=home", "X-Louder": "1" },
+          body,
+        })
+      ).status,
+      200,
+    );
+  };
+  await media();
+  const url = (await request("office", "market")).creators[0].media.src;
+  const play = (user) =>
+    fetch("http://127.0.0.1:3948" + url, {
+      headers: { cookie: "sid=" + user, range: "bytes=1-2" },
+    });
+  assert.equal(await (await play("office")).text(), "am");
+  assert.equal((await play("other")).status, 400);
+  await media(true);
+  assert.equal((await play("office")).status, 400);
   let directory = await request("office", "market");
   assert.equal(directory.creators.length, 1);
   assert.equal(

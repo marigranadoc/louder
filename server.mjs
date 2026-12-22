@@ -260,6 +260,84 @@ app.get("/api/state", async (req, res) => {
   });
 });
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } });
+
+app.post(
+  "/api/showcase",
+  multer({ limits: { fileSize: 4000000 } }).single("file"),
+  async (req, res) => {
+    check(req.o && !req.team);
+    const [org] = await profileHome(req);
+    const f = req.file;
+    check(
+      req.body.remove === "1" ||
+        (f && /^(image\/(jpeg|webp|png)|video\/(mp4|webm))$/.test(f.mimetype)),
+      "Selecione uma foto ou um vídeo de até 4 MB.",
+    );
+    await transaction(org, async () => {
+      const o = await load(org),
+        p = o.profiles?.[req.s.email];
+      check(p, "Complete seu perfil primeiro.");
+      p.marketId ??= uuid();
+      if (f) {
+        const id = uuid();
+        await sql(
+          "insert into asset values(?,?,?,?)",
+          id,
+          "showcase-" + org,
+          f.mimetype,
+          f.buffer,
+        );
+        p.showcase = {
+          id,
+          video: f.mimetype.startsWith("video/"),
+          src: "/api/showcase/" + org + "/" + p.marketId + "/" + id,
+        };
+      } else delete p.showcase;
+      await save(org, o);
+    });
+    res.json({ ok: true });
+  },
+);
+app.get("/api/showcase/:org/:person/:id", async (req, res) => {
+  check(req.o);
+  const { org, person, id } = req.params;
+  const o = await load(org);
+  const entry = Object.entries(o?.profiles || {}).find(
+    ([, p]) => p.marketId === person && p.showcase?.id === id,
+  );
+  check(entry && (entry[0] === req.s.email || (req.team && entry[1].visible)));
+  const f = await get(
+    "select * from asset where id=? and org=?",
+    id,
+    "showcase-" + org,
+  );
+  check(f);
+  res.set({
+    "Content-Type": f.mime,
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Accept-Ranges": "bytes",
+  });
+  const bytes = Buffer.from(f.body),
+    range = req.get("range")?.match(/^bytes=(\d+)-(\d*)$/);
+  if (range) {
+    const start = Number(range[1]),
+      end = Math.min(
+        range[2] ? Number(range[2]) : bytes.length - 1,
+        bytes.length - 1,
+      );
+    if (start > end)
+      return res
+        .status(416)
+        .set("Content-Range", "bytes */" + bytes.length)
+        .end();
+    return res
+      .status(206)
+      .set("Content-Range", "bytes " + start + "-" + end + "/" + bytes.length)
+      .send(bytes.subarray(start, end + 1));
+  }
+  res.send(bytes);
+});
 app.post("/api/file", upload.single("file"), async (req, res) => {
   let f = req.file;
   check(

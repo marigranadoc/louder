@@ -912,6 +912,338 @@ function Networks({ values = {}, creator = false, visible = false }) {
     </>
   );
 }
+function Showcase() {
+  const [busy, set] = state(false),
+    media = D.profile?.showcase;
+  async function change(file) {
+    if (file?.size > 4000000) return toast("Use um arquivo de até 4 MB.");
+    const form = new FormData();
+    if (file) form.append("file", file);
+    else form.append("remove", "1");
+    set(true);
+    try {
+      await api("showcase", form);
+      await refresh();
+      draw();
+      toast(file ? "Apresentação salva" : "Apresentação retirada do perfil");
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      set(false);
+    }
+  }
+  return (
+    <section className="showcase">
+      <b>Apresentação no marketplace</b>
+      <p>
+        Escolha uma foto ou vídeo seu na vertical (9:16). Ao ativar a
+        visibilidade do perfil, artistas e marcas poderão ver esse conteúdo.
+      </p>
+      {demoRole ? (
+        <small>
+          Na demo, usamos retratos ilustrativos. O envio está disponível na
+          conta conectada.
+        </small>
+      ) : (
+        <>
+          {media &&
+            (media.video ? (
+              <video controls playsInline src={media.src} />
+            ) : (
+              <img alt="Minha apresentação" src={media.src} />
+            ))}
+          <label>
+            JPG, PNG, WebP, MP4 ou WebM · até 4 MB. Ao retirar ou trocar, o
+            arquivo anterior permanece armazenado sem acesso pelo perfil.
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+              disabled={busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) change(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {media && (
+            <button
+              className="outline"
+              disabled={busy}
+              onClick={() => change(null)}
+            >
+              Retirar do perfil
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+function Portrait({ p, full = false }) {
+  if (p.media)
+    return p.media.video ? (
+      <video
+        src={p.media.src + "#t=0.1"}
+        playsInline
+        preload="metadata"
+        muted={!full}
+        controls={full}
+        autoPlay={full}
+      />
+    ) : (
+      <img src={p.media.src} alt="" loading="lazy" />
+    );
+  if (demoRole && /^p\d+$/.test(p.id)) {
+    const n = Number(p.id.slice(1));
+    return <span className={"creatorFace face" + n} />;
+  }
+  return (
+    <span
+      className="noFace"
+      style={{
+        background:
+          "linear-gradient(140deg,hsl(" +
+          p.name.charCodeAt(0) * 7 +
+          " 32% 66%),#262333)",
+      }}
+    >
+      {p.name[0]}
+    </span>
+  );
+}
+const viewNumber = (n) =>
+  new Intl.NumberFormat("pt-BR", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+function PersonDialog({ p, close, choices, send }) {
+  const ref = useRef();
+  effect(() => {
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="personView"
+      aria-label={p.name}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <div className="personBody">
+        <div className="portrait">
+          <Portrait p={p} full />
+        </div>
+        <section>
+          <button
+            className="dismiss"
+            aria-label="Fechar perfil"
+            onClick={close}
+          >
+            <X size={18} />
+          </button>
+          <small>
+            {p.mode} · {p.network}
+          </small>
+          <h2>{p.name}</h2>
+          <span>{p.handle}</span>
+          <div className="pills">
+            {p.styles.map((g) => (
+              <span key={g}>{g}</span>
+            ))}
+          </div>
+          <div className="trackStats">
+            <div>
+              <b>{p.views.toLocaleString("pt-BR")}</b>Visualizações
+            </div>
+            <div>
+              <b>{p.count}</b>Vídeos
+            </div>
+            <div>
+              <b>{p.count ? viewNumber(p.views / p.count) : "—"}</b>Média
+            </div>
+          </div>
+          <small>Dados dos vídeos com métricas registradas na Louder.</small>
+          <ProfileLinks p={p} />
+          {choices.length ? (
+            <Form
+              submit={(b) => send({ ...b, action: "invite", person: p.id })}
+            >
+              <F
+                title="Convidar para campanha"
+                name="cid"
+                options={choices.map((x) => [x.id, x.name])}
+              />
+              <button className="primary">
+                Enviar convite <ArrowUpRight size={17} />
+              </button>
+            </Form>
+          ) : (
+            <button className="outline" onClick={() => go("/campanhas")}>
+              Ver campanhas · sem vagas disponíveis
+            </button>
+          )}
+          <div id="modalToast" role="alert" hidden />
+        </section>
+      </div>
+    </dialog>
+  );
+}
+function CreatorGrid({
+  list,
+  choices,
+  send,
+  expanded,
+  expand,
+  tag,
+  filter,
+  text,
+  search,
+  sort,
+  order,
+}) {
+  const key = "louder.favorites." + D.org + "." + D.email;
+  const [saved, save] = state(() => {
+      try {
+        return JSON.parse(localStorage.getItem(key)) || [];
+      } catch {
+        return [];
+      }
+    }),
+    [only, stars] = state(false),
+    [network, platform] = state("");
+  const people = list.filter(
+    (p) =>
+      (!only || saved.includes(p.id)) &&
+      (!network || p.network === network || p.social?.[network]),
+  );
+  const current = people.find((p) => p.id === expanded);
+  function toggle(id) {
+    const next = saved.includes(id)
+      ? saved.filter((i) => i !== id)
+      : [...saved, id];
+    save(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {}
+  }
+  return (
+    <>
+      <div className="peopleTools">
+        <label>
+          <Search size={18} />
+          <input
+            type="search"
+            placeholder="Buscar nome, @ ou estilo musical"
+            aria-label="Buscar criadores"
+            value={text}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <select
+          aria-label="Rede social"
+          value={network}
+          onChange={(e) => platform(e.target.value)}
+        >
+          <option value="">Todas as redes</option>
+          {Object.keys(networks).map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Ordenar"
+          value={sort}
+          onChange={(e) => order(e.target.value)}
+        >
+          <option value="views">Mais visualizações</option>
+          <option value="match">Meus estilos primeiro</option>
+        </select>
+        <button aria-pressed={only} onClick={() => stars(!only)}>
+          <Bookmark size={16} fill={only ? "currentColor" : "none"} />
+          Salvos
+        </button>
+      </div>
+      <div className="styleStrip">
+        {["", ...genres].map((g) => (
+          <button
+            key={g}
+            aria-pressed={tag === g}
+            onClick={() => filter(tag === g ? "" : g)}
+          >
+            {g || "Todos"}
+          </button>
+        ))}
+      </div>
+      <div className="peopleGrid">
+        {people.map((p) => (
+          <div key={p.id} className="personTile">
+            <button
+              className="openPerson"
+              aria-label={"Ver perfil de " + p.name}
+              onClick={() => expand(p.id)}
+            >
+              <Portrait p={p} />
+              <span className="tileGenres">
+                {p.styles.map((g) => (
+                  <span key={g}>{g}</span>
+                ))}
+              </span>
+              {p.media?.video && (
+                <span className="watchIcon">
+                  <Play size={18} fill="currentColor" />
+                </span>
+              )}
+              <span className="tileInfo">
+                <b>
+                  {p.name}
+                  <ArrowUpRight size={15} />
+                </b>
+                <span>
+                  <span>{p.network}</span>
+                  <span aria-label={p.views + " visualizações"}>
+                    <Eye size={14} />
+                    {viewNumber(p.views)}
+                  </span>
+                </span>
+              </span>
+            </button>
+            <button
+              className="markPerson"
+              aria-label={"Salvar " + p.name}
+              aria-pressed={saved.includes(p.id)}
+              onClick={() => toggle(p.id)}
+            >
+              <Bookmark
+                size={16}
+                fill={saved.includes(p.id) ? "currentColor" : "none"}
+              />
+            </button>
+          </div>
+        ))}
+      </div>
+      {!people.length && (
+        <Empty>
+          {only
+            ? "Nenhum perfil salvo com esses filtros."
+            : "Nenhum criador encontrado."}
+        </Empty>
+      )}
+      {current && (
+        <PersonDialog
+          p={current}
+          close={() => expand("")}
+          choices={choices}
+          send={send}
+        />
+      )}
+    </>
+  );
+}
+
 function Preferences() {
   return (
     <>
@@ -920,6 +1252,7 @@ function Preferences() {
         Escolha até três estilos para personalizar suas recomendações.
       </p>
       <section className="marketPrefs card">
+        {!T && <Showcase />}
         <Form submit={(b) => act("preferences", b, () => {})}>
           <Genres value={D.styles} />
           <Networks
@@ -1112,7 +1445,7 @@ function Discovery() {
       </Title>
       <p className="lead">
         {T
-          ? "Compare as visualizações de vídeos com métricas registradas na Louder. Os links são informados pelos criadores."
+          ? "Encontre criadores por estilo musical e compare as visualizações registradas na Louder."
           : "Ouça o trecho, confira o cachê e conte ao artista como você usaria a música."}
       </p>
       <div className="tabs">
@@ -1141,7 +1474,23 @@ function Discovery() {
           </button>
         ))}
       </div>
-      {tab === "all" ? (
+      {tab === "all" && T ? (
+        <CreatorGrid
+          {...{
+            list,
+            choices,
+            send,
+            expanded,
+            expand,
+            tag,
+            filter,
+            text,
+            search,
+            sort,
+            order,
+          }}
+        />
+      ) : tab === "all" ? (
         <>
           <div className="marketTools">
             <input

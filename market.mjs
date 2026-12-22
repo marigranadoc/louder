@@ -165,10 +165,21 @@ export function catalog(rows, s, team) {
     }
   }
   const creators = [];
-  for (const [email, { p }] of people) {
+  for (const [email, { p, org }] of people) {
     if (!team || !p.visible || email === s.email) continue;
     const { views, count } = stats(metrics.get(email) || []);
-    creators.push({ ...card(p), views, count });
+    creators.push({
+      ...card(p),
+      views,
+      count,
+      media: p.showcase
+        ? {
+            src:
+              "/api/showcase/" + org + "/" + p.marketId + "/" + p.showcase.id,
+            video: p.showcase.video,
+          }
+        : null,
+    });
   }
   const local = rows.find(([id]) => id === s.org)?.[1];
   return {
