@@ -1,3 +1,4 @@
+import { changePix, pixRecipient } from "../pix.mjs";
 import { career, maxClips } from "../portfolio.mjs";
 import { demoFile } from "./demoFiles.mjs";
 import { marketAction, catalog } from "../market.mjs";
@@ -84,6 +85,17 @@ export async function previewApi(path, data = {}) {
       : o.owner;
   const team = s.email === o.owner,
     owner = team;
+  if (path === "pix") {
+    if (data.action === "partner") {
+      const email = pixRecipient(o, team, data.id);
+      return { pix: o.payouts?.[email] ?? null };
+    }
+    if (team) throw Error("Somente o criador pode alterar os dados.");
+    if (data.action === "mine") return { pix: o.payouts?.[s.email] ?? null };
+    const pix = changePix(o, s.email, team, data);
+    sessionStorage.setItem(key, JSON.stringify(saved));
+    return { pix };
+  }
   if (path === "career") return career([[s.org, o]], s.email);
   if (path === "portfolio-media") {
     const kind = data.get("kind"),
@@ -221,6 +233,18 @@ export function enterDemo(role, setup) {
     existing = JSON.parse(sessionStorage.getItem(key));
   } catch {}
   const o = existing?.o?.demo ? existing.o : seed();
+  if (!o.pixDemoReady) {
+    o.pixDemoReady = true;
+    o.payouts ??= {};
+    const sample = o.contacts[0];
+    if (sample)
+      o.payouts[sample.email] ??= {
+        holder: sample.name,
+        type: "E-mail",
+        key: "bia@exemplo.invalid",
+        updated: Date.now(),
+      };
+  }
   if (!o.marketReady) {
     o.marketReady = true;
     const tags = [

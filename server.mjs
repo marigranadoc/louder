@@ -439,6 +439,32 @@ async function marketRows(req) {
     .map((r) => [r.id, JSON.parse(r.data)])
     .filter(([, o]) => !o.demo);
 }
+import { changePix, pixRecipient } from "./pix.mjs";
+app.post("/api/pix", async (req, res) => {
+  const { s, o, team, body: b } = req;
+  check(s && o);
+  const viewing = b.action === "partner";
+  check(viewing || (!team && ["mine", "save", "remove"].includes(b.action)));
+  // Resolve only the address on the accepted item, never a client-supplied email.
+  const email = viewing ? pixRecipient(o, team, b.id) : s.email;
+  const rows = await marketRows(req);
+  const existing = rows.find(([, x]) => x.payouts?.[email]);
+  if (viewing || b.action === "mine") {
+    return res.json({ pix: existing?.[1].payouts[email] ?? null });
+  }
+  const home =
+    existing ||
+    rows.find(([, x]) => x.role === "creator" && x.accountEmail === email);
+  const id = home?.[0] || s.org;
+  const pix = await transaction(id, async () => {
+    const account = await load(id);
+    check(account);
+    const result = changePix(account, email, team, b);
+    await save(id, account);
+    return result;
+  });
+  res.json({ pix });
+});
 app.get("/api/career", async (req, res) => {
   check(req.s && req.o && !req.team);
   res.json(career(await marketRows(req), req.s.email));

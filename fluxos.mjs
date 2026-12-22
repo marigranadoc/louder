@@ -361,7 +361,7 @@ test("Fluxos complementares", async (t) => {
   await t.test(
     "Leitura preliminar, devolução de captura, queda nas views, contestação e pagamento",
     async () => {
-      const { d, role, item, update, upload, readFile } = await demo();
+      const { d, role, item, update, upload, readFile, req } = await demo();
       const i = d.items.find((i) => i.status === "Publicado" && !i.metric);
       const { id, published } = i;
       const pid = d.contacts.find((p) => p.email === i.email).id;
@@ -430,10 +430,20 @@ test("Fluxos complementares", async (t) => {
       assert.equal((await item(id)).payment, null);
       await update(id, "paid", { ...transfer, reference: "PIX1234" });
       await role(pid);
+      await req("pix", {
+        action: "save",
+        type: "E-mail",
+        key: "teste@example.test",
+        holder: "Teste",
+        confirm: true,
+        version: null,
+      });
       await update(id, "receive", transfer);
       assert.ok((await item(id)).received);
       assert.equal((await item(id)).paid, transfer.at);
       await assert.rejects(update(id, "receive", transfer));
+      await role();
+      await assert.rejects(req("pix", { action: "partner", id }));
     },
   );
   await t.test(

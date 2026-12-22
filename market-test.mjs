@@ -95,6 +95,27 @@ try {
   );
   await request("home", "action", setup);
   await request("other", "action", { ...setup, visible: false });
+  const pix = {
+    action: "save",
+    holder: "Ana Teste",
+    type: "E-mail",
+    key: "PRIVATE@example.test",
+    version: null,
+    confirm: true,
+  };
+  const own = await request("home", "pix", pix);
+  assert.equal(own.pix.key, "private@example.test");
+  await request("home", "pix", pix, 400);
+  await request("office", "pix", pix, 400);
+  assert.equal(
+    (
+      await request("other", "pix", {
+        action: "mine",
+        email: "music@example.test",
+      })
+    ).pix,
+    null,
+  );
   const payload = Buffer.alloc(3000050);
   payload.write("ftyp", 4);
   payload.write("abcdef", 2999998);
@@ -189,6 +210,8 @@ try {
     cid: "c0",
   });
   const [i] = (await request("home", "market")).inbox;
+  const lookup = { action: "partner", id: i.id };
+  await request("office", "pix", lookup, 400);
   await request("other", "market", { ...i, action: "open" }, 400);
   const sid = await request("home", "market", { ...i, action: "open" });
   assert.equal((await request(sid, "state")).profile.name, "Ana");
@@ -199,6 +222,37 @@ try {
     handle: "@ana",
     adult: true,
   });
+  assert.equal(
+    (await request("office", "pix", { ...lookup, email: "other@example.test" }))
+      .pix.key,
+    own.pix.key,
+  );
+  await request("other", "pix", lookup, 400);
+  await request("office", "pix", { ...lookup, id: "missing" }, 400);
+  for (const path of ["market", "state"]) {
+    for (const user of ["office", "other", sid])
+      assert.ok(
+        !JSON.stringify(await request(user, path)).includes(own.pix.key),
+      );
+  }
+  const changed = (
+    await request(sid, "pix", {
+      ...pix,
+      version: own.pix.updated,
+      type: "Celular",
+      key: "(11) 99999-9999",
+    })
+  ).pix;
+  assert.equal(
+    (await request("office", "pix", lookup)).pix.key,
+    "+5511999999999",
+  );
+  await request(sid, "pix", {
+    action: "remove",
+    version: changed.updated,
+    confirm: true,
+  });
+  assert.equal((await request("office", "pix", lookup)).pix, null);
   await request(sid, "action", { action: "message", id: i.id, text: "oi" });
   assert.equal(
     (await request("office", "state")).items[0].messages[0].text,

@@ -1,3 +1,4 @@
+import { pixHints, normalizePix } from "../pix.mjs";
 import { chunkSize, maxClips, maxVideo } from "../portfolio.mjs";
 import "./profile.css";
 import { formats, genres, networks, signupSocial } from "../market.mjs";
@@ -443,10 +444,22 @@ function SettingsMenu() {
           Minha conta
         </button>
         <small>Sua conta</small>
-        <button className="selected" onClick={() => go("/configuracoes")}>
+        <button
+          className={!T && q.aba === "pix" ? "" : "selected"}
+          onClick={() => go("/configuracoes")}
+        >
           <UserRound size={16} />
           Dados de acesso
         </button>
+        {!T && (
+          <button
+            className={q.aba === "pix" ? "selected" : ""}
+            onClick={openPix}
+          >
+            <Wallet size={16} />
+            Dados de recebimento
+          </button>
+        )}
         <button onClick={() => show("Perfil")}>
           <Settings size={16} />
           Perfil e privacidade
@@ -554,7 +567,12 @@ function Earnings() {
     rows = all.filter(test);
   return (
     <>
-      <Title title="Ganhos" />
+      <Title title="Ganhos">
+        <button className="outline" onClick={openPix}>
+          <Wallet size={16} />
+          Meu Pix
+        </button>
+      </Title>
       <small>Todas as parcerias · valores em reais</small>
       <p className="lead">
         Pagamentos feitos diretamente pela equipe. Previsões incluem só a
@@ -5461,6 +5479,7 @@ function Item({ i }) {
       ))}
       {active(i) && (
         <>
+          {T && !checked(i) && !i.received && <PixLookup i={i} key={i.id} />}
           {!T && due(i) && (
             <Form
               submit={(b) =>
@@ -5791,6 +5810,17 @@ function Payment({ i, update }) {
                 ? "Sem valor a pagar"
                 : "Pagamento externo"}
       </b>
+      {!i.received &&
+        !sent &&
+        i.amount !== 0 &&
+        (T ? (
+          <PixLookup i={i} key={i.id} />
+        ) : (
+          <button className="outline" onClick={openPix}>
+            <Wallet size={16} />
+            Meus dados de recebimento
+          </button>
+        ))}
       {i.payment ? (
         <Receipt p={i.payment} />
       ) : i.paid ? (
@@ -8384,6 +8414,9 @@ function SearchUI() {
       Megaphone,
       () => go("/campanhas?view=list"),
     ],
+    ...(!T
+      ? [["Configurações", "Dados de recebimento · Pix", Wallet, openPix]]
+      : []),
     ["Configurações", "Dados de acesso", Settings, () => go("/configuracoes")],
     ["Configurações", "Meu perfil", UserRound, () => go("/perfil")],
     ["Configurações", "Ajuda e suporte", CircleHelp, () => show("Ajuda")],
@@ -8441,7 +8474,268 @@ function SearchUI() {
     </>
   );
 }
+const openPix = () => go("/configuracoes?aba=pix");
+function PixSettings() {
+  const [pix, setPix] = state(undefined),
+    [error, fail] = state(""),
+    [edit, editing] = state(false),
+    [showKey, reveal] = state(false),
+    [type, select] = state("Chave aleatória"),
+    [remove, removing] = state(false);
+  async function load() {
+    fail("");
+    try {
+      setPix((await api("pix", { action: "mine" })).pix);
+    } catch {
+      fail("Não foi possível consultar seus dados.");
+    }
+  }
+  effect(() => {
+    load();
+  }, []);
+  async function save(b) {
+    const body = remove
+      ? { action: "remove" }
+      : {
+          action: "save",
+          holder: b.holder,
+          type,
+          key: normalizePix(type, b.pixKey),
+        };
+    const result = await api("pix", {
+      ...body,
+      confirm: !!b.consent,
+      version: pix?.updated ?? null,
+    });
+    setPix(result.pix);
+    editing(false);
+    removing(false);
+    reveal(false);
+    toast(result.pix ? "Dados de recebimento salvos" : "Chave Pix removida");
+  }
+  const setup = edit || pix === null;
+  return (
+    <div className="preferences pixPrefs">
+      <button onClick={() => go("/configuracoes")}>
+        <ArrowLeft size={16} /> Configurações
+      </button>
+      <Title title="Dados de recebimento" />
+      <p className="lead">
+        A equipe de cada campanha pode consultar seu Pix depois que você aceitar
+        a parceria e até você confirmar o recebimento. A chave não aparece no
+        seu perfil público.
+      </p>
+      <section className="card pixPanel">
+        <h3>
+          <Wallet size={19} /> Pix
+        </h3>
+        {D.demo && (
+          <small className="pixTip">
+            Demonstração · use dados fictícios. Eles ficam nesta sessão do
+            navegador.
+          </small>
+        )}
+        {error ? (
+          <button className="outline" onClick={load}>
+            {error} Tentar novamente
+          </button>
+        ) : pix === undefined ? (
+          <span role="status">Carregando…</span>
+        ) : remove ? (
+          <Form submit={save}>
+            <b>Remover chave Pix?</b>
+            <small>
+              As equipes vão perder acesso à chave no Louder. Isso não apaga
+              cópias já feitas nem altera os pagamentos.
+            </small>
+            <F
+              type="checkbox"
+              name="consent"
+              title="Quero remover meus dados de recebimento."
+            />
+            <div className="actions">
+              <button
+                className="outline"
+                type="button"
+                onClick={() => removing(false)}
+              >
+                Cancelar
+              </button>
+              <button className="primary">Confirmar remoção</button>
+            </div>
+          </Form>
+        ) : setup ? (
+          <Form submit={save} key={"form-" + (pix?.updated || 0)}>
+            <F
+              name="holder"
+              title="Nome do titular ou razão social"
+              placeholder="Como aparece no banco"
+              value={pix?.holder || ""}
+              maxLength={100}
+              minLength={2}
+              autoComplete="off"
+            />
+            <F
+              name="pixType"
+              title="Tipo de chave"
+              options={Object.keys(pixHints)}
+              value={type}
+              onChange={(e) => select(e.target.value)}
+            />
+            <F
+              key={type}
+              name="pixKey"
+              title="Chave Pix"
+              placeholder={pixHints[type]}
+              value={pix?.type === type ? pix.key : ""}
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              maxLength={100}
+              inputMode={
+                type === "E-mail"
+                  ? "email"
+                  : type === "Celular"
+                    ? "tel"
+                    : type === "CPF" || type === "CNPJ"
+                      ? "numeric"
+                      : "text"
+              }
+            />
+            <small>
+              Para evitar compartilhar CPF, telefone ou e-mail, use uma chave
+              aleatória criada no app do seu banco.
+            </small>
+            <F
+              type="checkbox"
+              name="consent"
+              title="Conferi os dados e autorizo o compartilhamento com as equipes das minhas parcerias aceitas e ainda não quitadas."
+            />
+            <div className="actions">
+              <button className="primary">Salvar dados de recebimento</button>
+              {pix && (
+                <button type="button" onClick={() => editing(false)}>
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </Form>
+        ) : (
+          <>
+            <b>{pix.holder}</b>
+            <div className="pixValue">
+              <span>
+                {pix.type} · {showKey ? pix.key : "••••" + pix.key.slice(-3)}
+              </span>
+              <button className="outline" onClick={() => reveal(!showKey)}>
+                {showKey ? "Ocultar" : "Mostrar chave"}
+              </button>
+            </div>
+            <small>Atualizado em {time(pix.updated)} · Brasília</small>
+            <div className="actions">
+              <button
+                className="outline"
+                onClick={() => {
+                  select(pix.type);
+                  editing(true);
+                  reveal(false);
+                }}
+              >
+                <Pencil size={15} />
+                Editar Pix
+              </button>
+              <button
+                onClick={() => {
+                  removing(true);
+                  reveal(false);
+                }}
+              >
+                Remover chave
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+      <small>
+        O pagamento é feito fora do Louder. Confira seu extrato antes de
+        confirmar o recebimento.
+      </small>
+    </div>
+  );
+}
+function PixLookup({ i }) {
+  const [pix, setPix] = state(undefined),
+    [busy, wait] = state(false),
+    [copied, mark] = state(false);
+  effect(() => {
+    if (!pix) return;
+    const timer = setTimeout(() => setPix(undefined), 60000);
+    return () => clearTimeout(timer);
+  }, [pix]);
+  async function lookup() {
+    wait(true);
+    mark(false);
+    setPix(undefined);
+    try {
+      setPix((await api("pix", { action: "partner", id: i.id })).pix);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(pix.key);
+      mark(true);
+    } catch {
+      toast("Selecione a chave exibida para copiar.");
+    }
+  }
+  return (
+    <div className="pixPanel pixLookup">
+      {pix ? (
+        <>
+          <b>Pix de {pix.holder}</b>
+          <small>
+            {pix.type} · atualizado em {time(pix.updated)}
+          </small>
+          <div className="pixValue">
+            <span>{pix.key}</span>
+            <button className="outline" onClick={copy}>
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? "Copiada" : "Copiar chave"}
+            </button>
+          </div>
+          <small>
+            Confira o titular no app do banco antes de pagar. A chave será
+            ocultada em 1 minuto.
+          </small>
+          <button onClick={() => setPix(undefined)}>Ocultar chave</button>
+        </>
+      ) : (
+        <>
+          <button className="outline" disabled={busy} onClick={lookup}>
+            <Wallet size={16} />
+            {busy
+              ? "Consultando…"
+              : pix === null
+                ? "Consultar novamente"
+                : "Ver chave Pix"}
+          </button>
+          {pix === null && (
+            <small role="status">
+              O criador ainda não cadastrou o Pix. Peça pelo chat que ele
+              preencha os dados de recebimento em Configurações.
+            </small>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 function AccountPage({ settings }) {
+  if (settings && !T && q.aba === "pix") return <PixSettings key={D.email} />;
   if (settings)
     return (
       <div className="preferences">
@@ -8453,6 +8747,15 @@ function AccountPage({ settings }) {
           Estilos e redes sociais
           <ChevronRight />
         </button>
+        {!T && (
+          <button className="setting" onClick={openPix}>
+            <div>
+              <b>Dados de recebimento</b>
+              <small>Cadastre ou altere sua chave Pix.</small>
+            </div>
+            <ChevronRight size={16} />
+          </button>
+        )}
         <h2>Acesso</h2>
         {[
           [

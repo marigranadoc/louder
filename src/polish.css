@@ -1252,3 +1252,82 @@ body {
   justify-self: start;
   margin-top: 6px;
 }
+
+#root .pixPrefs {
+  max-width: 640px;
+}
+#root .pixPrefs > button {
+  gap: 6px;
+  margin-bottom: 18px;
+  color: #635d59;
+}
+#root .pixPrefs .lead {
+  line-height: 1.55;
+}
+#root .pixPrefs .card {
+  margin: 20px 0;
+  padding: clamp(16px, 3vw, 28px);
+}
+#root .pixPanel,
+#root .pixPanel fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .pixPanel h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+#root .pixPanel h3 svg {
+  color: #f85f07;
+}
+#root .pixPanel :is(input, form, label, fieldset, select) {
+  margin: 0;
+  min-width: 0;
+}
+#root .pixPanel fieldset {
+  padding: 0;
+}
+#root .pixPanel small {
+  line-height: 1.5;
+}
+#root .pixTip {
+  background: #fff4eb;
+  color: #863b0a;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+#root .pixLookup {
+  gap: 9px;
+}
+#root .pixPanel > button {
+  justify-self: start;
+}
+#root .pixValue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  background: #fff4eb;
+  border-radius: 12px;
+}
+#root .pixValue span {
+  user-select: all;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+#root .pixValue button {
+  background: white;
+}
+#root .pixPanel .actions {
+  flex-wrap: wrap;
+}
+#root .pixPanel button {
+  white-space: normal;
+}
