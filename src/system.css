@@ -1121,3 +1121,14 @@ body:has(#root > .authPanel) {
 .authPanel .roles+form label{text-align:left;font-size:14px;display:flex;gap:6px;flex-direction:column}
 .authPanel .roles+form label.check{flex-direction:row;align-items:center}
 .authPanel .primary{background:#e95500;color:white}
+.tryLouder{width:100%}
+.tryLouder a{display:flex;align-items:center;gap:13px;border:1px solid #dedede;border-radius:14px;background:white;padding:13px 16px;margin-top:10px;text-align:left;font-weight:610;font-size:15px}
+.tryLouder a:hover{border-color:#f85f07;background:#fff9f4;color:#222}
+.tryLouder a svg:first-child{color:#e95500}
+.tryLouder span{flex:1}
+.tryLouder small{display:block;font-size:12px;color:#686868;font-weight:430;margin-top:2px}
+.demoBar{display:flex;align-items:center;gap:16px;padding:10px 20px;background:#fff3ea;color:#873805;font-size:13px}
+.demoBar b{margin-right:auto;font-weight:620}
+.demoBar a,.demoBar button{font-size:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:550px){.demoBar{gap:10px;padding:10px;font-size:11px;flex-wrap:wrap}.tryLouder a{padding:11px}}
+.tryLouder a{color:#202020}.tryLouder a:focus-visible{outline:2px solid #f85f07;outline-offset:3px}

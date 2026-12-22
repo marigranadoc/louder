@@ -151,7 +151,34 @@ const camp = (i) => {
                 ? "Aguardando dados"
                 : i.status;
 
+const demoRoute = /^\/app\/demo\/(criador|produtor)(?=\/|$)/;
+let demoRole = location.pathname.match(demoRoute)?.[1];
+function DemoLinks() {
+  return (
+    <div className="tryLouder">
+      <div className="authDivider">TESTAR SEM CADASTRO</div>
+      <a href="/app/demo/criador">
+        <UserRound size={22} />
+        <span>
+          Demo de criador<small>Veja convites, entregas e cachês</small>
+        </span>
+        <ChevronRight size={17} />
+      </a>
+      <a href="/app/demo/produtor">
+        <Building2 size={22} />
+        <span>
+          Demo de produtor<small>Gerencie campanhas e criadores</small>
+        </span>
+        <ChevronRight size={17} />
+      </a>
+    </div>
+  );
+}
 async function api(path, data) {
+  if (demoRole) {
+    const { previewApi } = await import("./demo.mjs");
+    return previewApi(path, data);
+  }
   let res = await fetch(
     "/api/" + path,
     data
@@ -191,6 +218,7 @@ async function refresh() {
 }
 function draw() {
   route = location.pathname
+    .replace(demoRoute, "/app")
     .replace(/^\/app(\/|$)/, "/")
     .split("/")
     .slice(1);
@@ -199,6 +227,10 @@ function draw() {
 }
 function go(url, replace = false) {
   if (!/^\/app(\/|$|\?)/.test(url)) url = "/app" + url;
+  if (demoRole)
+    url = url
+      .replace(demoRoute, "/app")
+      .replace(/^\/app/, "/app/demo/" + demoRole);
   modal = null;
   history.replaceState(
     {
@@ -253,7 +285,13 @@ async function login(data, url = "/") {
       );
       return true;
     }
-    localStorage.removeItem("louder.pending");
+    if (demoRole && data.action === "logout") {
+      location.assign("/app");
+      return;
+    }
+    if (demoRole && data.action === "switch")
+      demoRole = data.id ? "criador" : "produtor";
+    if (!demoRole) localStorage.removeItem("louder.pending");
     artist = "";
     await refresh();
     go(url, true);
@@ -262,6 +300,10 @@ async function login(data, url = "/") {
   }
 }
 onpopstate = (e) => {
+  if (location.pathname.match(demoRoute)?.[1] !== demoRole) {
+    location.reload();
+    return;
+  }
   modal = null;
   draw();
   requestAnimationFrame(() =>
@@ -590,6 +632,17 @@ function App() {
           </aside>
           <main>
             <Top />
+            {demoRole && (
+              <div className="demoBar">
+                <b>Demo de {demoRole}</b>
+                <a href={T ? "/app/demo/criador" : "/app/demo/produtor"}>
+                  {T ? "Ver como criador" : "Ver como produtor"}
+                </a>
+                <button onClick={() => login({ action: "logout" })}>
+                  Sair da demo
+                </button>
+              </div>
+            )}
             <button
               className="support"
               aria-label="Abrir ajuda"
@@ -2752,6 +2805,7 @@ function Login() {
         <button className="primary" onClick={() => location.reload()}>
           Tentar novamente
         </button>
+        <DemoLinks />
       </div>
     );
   let [sent, set] = state(false),
@@ -2931,6 +2985,7 @@ function Login() {
               {sent ? "Entrar" : "Enviar acesso"}
             </button>
           </Form>
+          {!sent && !D.testDemo && !p && <DemoLinks />}
           {D.demo && (
             <button onClick={() => show("Conta")}>Trocar perfil</button>
           )}
@@ -4613,6 +4668,13 @@ function ConfirmAccess({ token }) {
   );
 }
 async function init() {
+  if (demoRole) {
+    const { enterDemo } = await import("./demo.mjs");
+    enterDemo(demoRole);
+    await refresh();
+    draw();
+    return;
+  }
   const hash = new URLSearchParams(location.hash.slice(1));
   const token = hash.get("access_token");
   if (token || hash.has("error")) {

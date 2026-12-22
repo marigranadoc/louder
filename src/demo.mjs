@@ -67,3 +67,23 @@ export async function previewApi(path, data = {}) {
     profile: o.profiles?.[s.email],
   };
 }
+
+export function enterDemo(role) {
+  let existing;
+  try {
+    existing = JSON.parse(sessionStorage.getItem(key));
+  } catch {}
+  const o = existing?.o?.demo ? existing.o : seed();
+  const creator =
+    o.items.find((i) => i.state === "Convite") || o.items.find(live);
+  const email =
+    role === "produtor"
+      ? o.owner
+      : existing?.s?.email && existing.s.email !== o.owner
+        ? existing.s.email
+        : creator.email;
+  sessionStorage.setItem(
+    key,
+    JSON.stringify({ o, s: { org: "preview", email } }),
+  );
+}
