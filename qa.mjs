@@ -31,7 +31,19 @@ try {
       throw Error("Falha ao iniciar servidor de testes");
     }),
   ]);
+  env.MOBILE = "0";
   await run("e2e");
+  env.MOBILE = "1";
+  await run("e2e");
+  delete env.MOBILE;
+  for (const suite of ["market-test.mjs", "journeys.mjs"]) {
+    const processTest = spawn(process.execPath, [suite], {
+      env,
+      stdio: "inherit",
+    });
+    const [code] = await once(processTest, "exit");
+    if (code !== 0) throw Error("Falha em " + suite);
+  }
   await run("visual");
 } finally {
   app.kill();

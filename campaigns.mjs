@@ -1,5 +1,5 @@
 import { updatePortfolio } from "./portfolio.mjs";
-import { styles, social, signupSocial } from "./market.mjs";
+import { creatorInfo, styles, social, signupSocial } from "./market.mjs";
 import {
   day,
   cost,
@@ -132,6 +132,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
                 visible: !!b.visible,
                 marketId: uuid(),
                 mode: "UGC",
+                ...creatorInfo(b),
                 portfolio: "",
               },
             },
@@ -256,6 +257,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     const previous = o.profiles[s.email] || {};
     o.profiles[s.email] = {
       ...previous,
+      ...(b.formats !== undefined ? creatorInfo(b) : {}),
       marketId: previous.marketId || uuid(),
       ...(b.styles !== undefined
         ? { styles: styles(b.styles), social: social(b), visible: !!b.visible }
@@ -742,6 +744,8 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           : null;
     v.cover = b.cover ? await file(b.cover, "image") : null;
     v.listed = !!b.listed;
+    v.duration = b.duration ? int(b.duration, 1) : null;
+    check(!v.duration || v.duration <= 3600, "Confira a duração do vídeo.");
     v.preview = !!b.preview;
     v.licenseDays = int(b.licenseDays || 30, 1);
     v.rounds = int(b.rounds ?? 2);

@@ -118,6 +118,11 @@ export async function previewApi(path, data = {}) {
     demo: o.demo,
     name: o.name,
     user: owner ? o.user : s.email.split("@")[0],
+    applications: team
+      ? (o.applications || [])
+          .filter((x) => x.status === "Pendente")
+          .map((x) => x.cid)
+      : [],
     tracks: team ? o.tracks || [] : [],
     briefs: team ? o.briefs || [] : [],
     contacts: team ? o.contacts : [],
@@ -158,6 +163,15 @@ export function enterDemo(role, setup) {
           handle: x.handle,
           network: x.type === "Reel" ? "Instagram" : "TikTok",
           mode: "UGC",
+          verified: i % 3 === 0,
+          price: (150 + i * 30) * 100,
+          city: ["Goiânia", "São Paulo", "São Carlos"][i % 3],
+          formats: [
+            ["Cover", "Performance"],
+            ["Reação", "Trend"],
+            ["Dança", "Humor"],
+          ][i % 3],
+          availableNow: i !== 5,
           img: x.img,
           styles: tags[i === 8 ? 0 : i % 6],
           marketId: x.id,
@@ -194,7 +208,12 @@ export function enterDemo(role, setup) {
     const person = o.contacts.find((x) => x.id === "p8");
     const profile = setup.profiles[person.email];
     const old = o.profiles[person.email];
-    Object.assign(old, { ...profile, marketId: old.marketId });
+    Object.assign(old, {
+      ...profile,
+      marketId: old.marketId,
+      city: "",
+      verified: false,
+    });
     for (const record of [
       person,
       ...o.items.filter((i) => i.email === person.email),
@@ -300,5 +319,15 @@ export async function startDemo(values) {
     { uuid: () => crypto.randomUUID(), mail: async () => {} },
   );
   enterDemo(role, setup);
+  if (values.picture?.size) {
+    const k = storageKey(role),
+      saved = JSON.parse(sessionStorage.getItem(k)),
+      id = crypto.randomUUID();
+    await demoFile(id, values.picture);
+    saved.o.profiles ??= {};
+    const p = (saved.o.profiles[saved.s.email] ??= { name: saved.o.user });
+    p.photo = { id, local: true };
+    sessionStorage.setItem(k, JSON.stringify(saved));
+  }
   return role;
 }

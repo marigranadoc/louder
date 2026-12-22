@@ -232,7 +232,7 @@ try {
     ["produtor", "Vários artistas"],
     ["marca", "Marca"],
   ]) {
-    await next(choice ? "Produtor" : "Criador");
+    await next(choice ? "Artista ou produtor" : "Criador");
     if (choice) await next(choice);
     await input("user").fill("Nina");
     if (choice) await input("name").fill("Nome QA");

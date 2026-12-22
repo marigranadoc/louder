@@ -65,7 +65,7 @@ const faqs = [
   ],
   [
     "O Louder encontra criadores para mim?",
-    "A equipe convida pessoas da própria rede. Você escolhe quem combina com a faixa e acompanha cada proposta. O acesso às campanhas é por convite.",
+    "Encontre perfis por estilo e desempenho no marketplace. Você pode abrir candidaturas, convidar criadores diretamente ou trabalhar só com sua rede.",
   ],
   [
     "Qual a diferença entre UGC e um post?",
@@ -78,7 +78,7 @@ const faqs = [
 
   [
     "Quem pode usar o Louder?",
-    "Artistas, marcas e equipes de lançamento podem organizar campanhas. Criadores e músicos recebem convites para participar de cada projeto.",
+    "Artistas, marcas e equipes de lançamento podem organizar campanhas. Criadores e músicos podem se candidatar a campanhas abertas ou receber convites.",
   ],
   [
     "Posso participar fazendo covers?",
@@ -210,10 +210,18 @@ function Landing() {
             </button>
           </form>
           <div className="sub">
-            Comece pelo briefing gratuito.{" "}
-            <a href="#criadores" onClick={() => setMode(1)}>
-              Sou criador <ArrowUpRight size={14} />
-            </a>
+            <div className="uxEntry">
+              <a href="/app" className="btn">
+                Divulgar minha música
+              </a>
+              <a className="btn" href="/app/demo/criador/explorar">
+                Explorar oportunidades <ArrowUpRight size={15} />
+              </a>
+            </div>
+            <small>
+              Veja campanhas de exemplo sem cadastro.{" "}
+              <a href="/app">Criar conta</a>
+            </small>
           </div>
         </div>
         <div
@@ -327,8 +335,8 @@ function Landing() {
           {(mode
             ? [
                 [
-                  "Receba a proposta",
-                  "Veja o trecho, o prazo e o cachê antes de aceitar.",
+                  "Encontre sua música",
+                  "Ouça o trecho, veja o cachê e envie sua ideia ou aceite um convite.",
                 ],
                 [
                   "Crie do seu jeito",
@@ -345,8 +353,8 @@ function Landing() {
                   "Defina o refrão, a ideia do vídeo e o orçamento.",
                 ],
                 [
-                  "Convide sua rede",
-                  "Envie propostas individuais e acompanhe os aceites.",
+                  "Escolha os criadores",
+                  "Abra candidaturas ou convide diretamente pelo marketplace.",
                 ],
                 [
                   "Acompanhe cada entrega",

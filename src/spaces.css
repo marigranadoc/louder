@@ -1449,3 +1449,335 @@ dialog.composerDialog {
     justify-self: end;
   }
 }
+.composer .composePart[hidden],
+.composer [hidden] {
+  display: none !important;
+}
+.uxBell {
+  display: none;
+}
+.uxPhoto img {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.uxPhoto input {
+  padding: 9px;
+  font-size: 12px;
+  max-width: 100%;
+}
+.uxLinks,
+.uxFacts,
+.uxOptions,
+.uxProgress > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.uxLinks,
+.uxProgress,
+.uxFilters {
+  margin: 14px 0;
+}
+.uxLinks button,
+.uxFilters summary,
+.uxThread summary,
+.uxProgress span,
+.uxFacts,
+.uxPhoto,
+.uxWave label {
+  font-size: 13px;
+}
+.uxProgress span,
+.uxFacts span,
+.uxFacts button,
+.uxFacts b {
+  padding: 6px 9px;
+  background: #f6f6f6;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.uxFacts button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.uxProgress .on,
+.uxFacts button[aria-pressed="true"],
+.uxFacts b {
+  color: #943500;
+  background: #fff1e8;
+}
+.uxOptions button,
+.uxTiles button,
+.uxLine,
+.uxProgress,
+.uxFilters {
+  padding: 15px;
+  border: 1px solid #e8e8e8;
+  border-radius: 15px;
+  background: white;
+  text-align: left;
+  color: #242424;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.uxOptions button {
+  flex: 1 1 135px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.uxOptions button small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+.uxOptions button[aria-pressed="true"],
+.uxTiles button[aria-pressed="true"],
+.uxOptions button:hover,
+.composeJump button[aria-current="step"],
+.uxLine:hover,
+.uxUrgent {
+  border-color: #f85f07;
+  background: #fff7f1;
+  color: #9a3c06;
+}
+p.uxUrgent {
+  padding: 12px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.uxTiles,
+.uxFilters > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(156px, 100%), 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.uxTiles b,
+.uxLine small,
+.uxProgress strong,
+.uxProgress small {
+  display: block;
+  margin-top: 6px;
+}
+.uxTiles b {
+  font-size: 19px;
+  letter-spacing: -0.7px;
+}
+.uxLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 9px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.uxLine > span {
+  flex: 1;
+  min-width: 0;
+}
+.uxLine small {
+  color: #666;
+  font-size: 12px;
+}
+.uxLine b {
+  font-weight: 550;
+}
+.uxLine > .cover {
+  width: 46px;
+  height: 46px;
+}
+.uxThread {
+  padding: 10px 16px;
+  border-bottom: 1px solid #ededed;
+  max-height: 38%;
+  overflow: auto;
+  flex: none;
+}
+.uxThread p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.uxFilters summary,
+.uxThread summary,
+.proposal summary,
+.folio summary {
+  cursor: pointer;
+}
+.uxFilters input:not([type="checkbox"]),
+.uxFilters select {
+  min-width: 0;
+  width: 100%;
+  border-radius: 10px;
+  background: #fafafa;
+  border: 1px solid #ddd;
+  padding: 10px;
+  font-size: 13px;
+}
+.uxFilters label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.uxFilters input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+}
+.uxWave > div {
+  height: 72px;
+  display: flex;
+  gap: 1px;
+  align-items: center;
+}
+.uxWave i {
+  flex: 1;
+  border-radius: 4px;
+}
+.composer .uxWave input[type="range"] {
+  width: 100%;
+  height: 26px;
+  accent-color: #f85f07;
+  padding: 0;
+}
+.uxWave audio {
+  width: 100%;
+}
+.tileInfo small {
+  color: #444;
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.uxProgress .outline {
+  margin-top: 12px;
+}
+.uxProgress {
+  display: grid;
+  gap: 8px;
+}
+.uxProgress strong {
+  font-size: 15px;
+}
+.discoverCard .player {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .shell header .rank {
+    display: none;
+  }
+  .shell header .uxBell {
+    display: flex;
+    margin: 0 6px;
+  }
+  .shell header .balance {
+    font-size: 11px;
+  }
+  .uxTiles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .uxTiles button {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .uxTiles b {
+    font-size: 16px;
+  }
+  .uxLine {
+    padding: 12px;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .uxLine b {
+    max-width: 36%;
+  }
+  .uxLinks button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .uxProgress span {
+    font-size: 11px;
+  }
+  .uxOptions button {
+    padding: 10px;
+  }
+  .uxFilters summary {
+    line-height: 1.5;
+  }
+  .composer .composeActions {
+    flex-wrap: wrap;
+  }
+  .uxThread summary {
+    font-size: 12px;
+  }
+}
+@media print {
+  body:has(.personView[open]) #root * {
+    visibility: hidden;
+  }
+  body:has(.personView[open]) #root .personView[open],
+  body:has(.personView[open]) #root .personView[open] * {
+    visibility: visible;
+  }
+  body:has(.personView[open]) aside,
+  body:has(.personView[open]) main > :not(article),
+  body:has(.personView[open]) .folio > :not(dialog),
+  .personView button,
+  .personView .portrait {
+    display: none !important;
+  }
+  dialog.personView[open],
+  .personView .personBody,
+  .personView .personBody > section {
+    display: block;
+    position: static;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    margin: 0;
+    padding: 8px;
+    box-shadow: none;
+  }
+  dialog.personView::backdrop {
+    background: white;
+  }
+}
+.uxTiles button,
+.uxOptions button {
+  display: block;
+}
+.uxTiles b {
+  overflow-wrap: normal;
+  letter-spacing: -0.04em;
+}
+.uxBell[data-alert="true"] {
+  position: relative;
+}
+.uxBell[data-alert="true"]:after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  right: 0;
+  top: 0;
+  background: #f85f07;
+}
+.uxWave > label {
+  display: block;
+}
+.uxPhoto input[type="file"] {
+  width: 100%;
+  height: auto;
+}
+.uxOptions button small {
+  font-size: 12px;
+  color: #626262;
+}

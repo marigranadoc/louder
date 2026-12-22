@@ -155,12 +155,13 @@ test("Fluxos complementares", async (t) => {
         .at(-1);
       await field("pin").fill(pin);
       await p.getByRole("button", { name: "Entrar", exact: true }).click();
-      await p.getByRole("button", { name: "Produtor", exact: true }).click();
+      await p.getByText("Artista ou produtor", { exact: true }).click();
       await p.getByText("Vários artistas", { exact: true }).click();
       await field("user").fill("Equipe QA");
       await field("Instagram").fill("@equipe");
       await field("name").fill("Escritório QA");
-      await p.getByText("Criar escritório").click();
+      await p.getByText("Continuar", { exact: true }).click();
+      await p.getByText("Entrar no painel", { exact: true }).click();
       await p.locator("aside .office").waitFor();
       const state = async () =>
         (await p.request.get(base + "/api/state")).json();
@@ -459,11 +460,13 @@ test("Fluxos complementares", async (t) => {
       await p.locator("dialog .task").first().click();
       await p.locator(".entry").first().waitFor();
       assert.equal(await p.locator(".entry").count(), 3);
-      await p.locator("nav").getByText("Agenda").click();
+      await p.locator("aside .bell").click();
+      await p.getByText("Abrir agenda", { exact: true }).click();
       await p.locator(".agenda .entry").first().click();
       await p.locator("dialog.drawer").waitFor();
       await p.keyboard.press("Escape");
-      await p.locator("nav").getByText("Minha rede").click();
+      await p.locator("nav").getByText("Início").click();
+      await p.getByText("Minha rede", { exact: true }).click();
       await p.getByLabel("Favoritos").click();
       assert.equal(await p.locator(".entry").count(), 3);
       await p.getByTitle("Histórico").first().click();
@@ -483,7 +486,7 @@ test("Fluxos complementares", async (t) => {
       assert.equal(await p.locator(".tile").count(), 1);
       await p.locator(".moreOptions").click();
       await p.getByText("Todas as campanhas", { exact: true }).click();
-      await p.getByText("Para você", { exact: true }).click();
+      await p.getByText("Ouvir faixas", { exact: true }).click();
       const title = p.locator(".listen .caption h2");
       const first = await title.innerText();
       await p.getByText("Pular").click();
@@ -514,9 +517,12 @@ test("Fluxos complementares", async (t) => {
       await p.locator("dialog").waitFor({ state: "detached" });
       await p.reload();
       await p.locator('header [title="Menu"]').click();
-      await p.locator("dialog nav").getByText("Minhas campanhas").click();
+      await p
+        .locator("dialog nav")
+        .getByText("Parcerias", { exact: true })
+        .click();
       await p.locator(".tabs").getByText("Convites").click();
-      await p.locator(".campaign").first().click();
+      await p.locator(".discoverCard").getByText("Ver convite").first().click();
       await p.locator(".proposal").first().waitFor();
       assert.equal(
         (await (await p.request.get(base + "/api/state")).json()).profile.name,

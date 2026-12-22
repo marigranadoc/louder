@@ -84,12 +84,13 @@ try {
   assert.equal((await state()).guest, true);
   await field("pin").fill("12345678");
   await p.getByRole("button", { name: "Entrar", exact: true }).click();
-  await p.getByRole("button", { name: "Produtor", exact: true }).click();
+  await p.getByText("Artista ou produtor", { exact: true }).click();
   await p.getByText("Vários artistas", { exact: true }).click();
   await field("user").fill("Equipe QA");
   await field("Instagram").fill("@equipe");
   await field("name").fill("Louder QA");
-  await p.getByText("Criar escritório").click();
+  await p.getByText("Continuar", { exact: true }).click();
+  await p.getByText("Entrar no painel", { exact: true }).click();
   await p.locator("aside .office").waitFor();
   await p.reload();
   await p.locator("aside .office").waitFor();
@@ -141,8 +142,7 @@ try {
     };
     await signIn();
     await p
-      .getByRole("button", {
-        name: role === "creator" ? "Criador" : "Produtor",
+      .getByText(role === "creator" ? "Criador" : "Artista ou produtor", {
         exact: true,
       })
       .click();
@@ -152,7 +152,8 @@ try {
     if (role === "creator") {
       await field("adult").check();
     } else await field("name").fill("Equipe " + label);
-    await p.locator("form .primary").click();
+    await p.getByText("Continuar", { exact: true }).click();
+    await p.getByText("Entrar no painel", { exact: true }).click();
     await p.locator("aside .office").waitFor();
     let data = await state();
     assert.equal(data.role, role);

@@ -249,6 +249,11 @@ app.get("/api/state", async (req, res) => {
     demo: o.demo,
     name: o.name,
     user: owner ? o.user : s.email.split("@")[0],
+    applications: team
+      ? (o.applications || [])
+          .filter((x) => x.status === "Pendente")
+          .map((x) => x.cid)
+      : [],
     tracks: team ? o.tracks || [] : [],
     briefs: team ? o.briefs || [] : [],
     contacts: team ? o.contacts : [],

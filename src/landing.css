@@ -688,3 +688,25 @@ dialog p {
     transform: none;
   }
 }
+.sub .uxEntry {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sub .uxEntry .btn {
+  margin: 0;
+  display: inline-flex;
+  color: white;
+  font-size: 14px;
+  min-height: 45px;
+  padding: 10px 16px;
+  justify-content: center;
+  flex: auto;
+}
+.sub .uxEntry .btn:last-child {
+  background: #242424;
+}
+.sub small {
+  font-size: 12px;
+}

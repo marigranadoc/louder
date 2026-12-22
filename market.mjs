@@ -1,5 +1,32 @@
 import { publicPortfolio } from "./portfolio.mjs";
-import { verify as check, live, stats } from "./model.mjs";
+import { verify as check, live, stats, checked } from "./model.mjs";
+export const formats = [
+  "Cover",
+  "Dança",
+  "Trend",
+  "Reação",
+  "Humor",
+  "Lifestyle",
+  "POV",
+  "Instrumental",
+  "Performance",
+];
+export function creatorInfo(b) {
+  const rate = Number(b.price || 0);
+  check(
+    Number.isFinite(rate) && rate >= 0 && rate < 1e8,
+    "Confira o valor por vídeo.",
+  );
+  return {
+    formats: formats.filter((x) =>
+      String(b.formats || "")
+        .split(",")
+        .includes(x),
+    ),
+    availableNow: b.availability !== "closed",
+    price: Math.round(rate * 100),
+  };
+}
 export const genres = [
   "Sertanejo",
   "Pop",
@@ -114,6 +141,19 @@ export function catalog(rows, s, team) {
           name: o.campaigns.find((c) => c.id === i.cid)?.name,
           state: i.state,
           office: o.name,
+          received: !!i.received,
+          due: i.due,
+          expires: i.expires,
+          status: i.status,
+          artist: o.artists.find(
+            (a) => a.id === o.campaigns.find((c) => c.id === i.cid)?.artist,
+          )?.name,
+          pay: i.agreement?.pay || i.offer?.pay,
+          amount: i.amount,
+          base: i.agreement?.base || 0,
+          rate: !!(i.agreement?.rate || i.agreement?.share),
+          published: i.published,
+          waiting: !!(i.status === "Publicado" && !i.metric && !i.reading),
         });
     }
     for (const [email, p] of Object.entries(o.profiles || {}))
@@ -124,14 +164,31 @@ export function catalog(rows, s, team) {
       const application = o.applications?.find(
         (a) => a.cid === c.id && a.email === s.email,
       );
+      const job =
+        application &&
+        o.items.find((i) => i.email === s.email && i.cid === c.id);
       if (application)
         history.push({
+          pitch: application.pitch,
+          jobId:
+            job &&
+            live(job) &&
+            (job.state === "Aceito" || job.expires > Date.now())
+              ? job.id
+              : null,
           org,
           id: c.id,
           name: c.name,
           office: o.name,
-          status:
-            application.status === "Pendente" && c.due < Date.now()
+          status: job
+            ? job.state === "Convite"
+              ? job.expires > Date.now()
+                ? "Convite recebido"
+                : "Convite expirado"
+              : job.state === "Aceito"
+                ? "Parceria aceita"
+                : job.state
+            : application.status === "Pendente" && c.due < Date.now()
               ? "Prazo encerrado"
               : application.status,
         });
@@ -145,7 +202,32 @@ export function catalog(rows, s, team) {
       )
         continue;
       const artist = o.artists.find((a) => a.id === c.artist);
+      const held = o.items.filter(
+        (i) =>
+          i.cid === c.id &&
+          live(i) &&
+          (i.state === "Aceito" || i.expires > Date.now()),
+      );
       const entry = {
+        verified: !!artist.verified,
+        duration: c.duration,
+        remaining: Math.max(
+          0,
+          Math.min(
+            c.slots - new Set(held.map((i) => i.email)).size,
+            Math.floor(
+              (c.budget -
+                held.reduce(
+                  (n, i) => n + Math.max(i.cap, i.change?.terms?.cap || 0),
+                  0,
+                )) /
+                c.cap,
+            ),
+          ),
+        ),
+        applicants: (o.applications || []).filter(
+          (a) => a.cid === c.id && a.status === "Pendente",
+        ).length,
         org,
         social: o.social || {},
         artistName: artist.name,
@@ -165,13 +247,38 @@ export function catalog(rows, s, team) {
       songs.push(entry);
     }
   }
+  const local = rows.find(([id]) => id === s.org)?.[1];
   const creators = [];
+  const completed = new Map();
+  for (const [, o] of rows)
+    for (const i of o.items)
+      if (i.state === "Aceito" && checked(i))
+        completed.set(i.email, (completed.get(i.email) || 0) + 1);
+  const reputation = (email) => ({
+    completed: completed.get(email) || 0,
+    interactions: (metrics.get(email) || []).reduce(
+      (v, i) => v + (i.metric.likes || 0) + (i.metric.comments || 0),
+      0,
+    ),
+  });
+
   for (const [email, { p, org }] of people) {
     if (!team || !p.visible || email === s.email) continue;
     const { views, count } = stats(metrics.get(email) || []);
     creators.push({
       ...card(p),
       ...publicPortfolio(p, rows, email),
+      ...reputation(email),
+      verified: p.verified === true,
+      collaborations:
+        local?.items
+          .filter(
+            (i) => i.email === email && checked(i) && i.state === "Aceito",
+          )
+          .map((i) => ({
+            name: local.campaigns.find((c) => c.id === i.cid)?.name,
+            at: i.approved || i.published,
+          })) || [],
       views,
       count,
       media: p.showcase
@@ -183,7 +290,6 @@ export function catalog(rows, s, team) {
         : null,
     });
   }
-  const local = rows.find(([id]) => id === s.org)?.[1];
   return {
     songs,
     creators,
@@ -213,6 +319,10 @@ function card(p) {
     handle: p.handle,
     network: p.network,
     mode: p.mode,
+    formats: p.formats || [],
+    price: p.price || 0,
+    availableNow: p.availableNow !== false,
+    city: p.city,
     styles: p.styles || [],
     social: p.social || {},
     img: p.img,
