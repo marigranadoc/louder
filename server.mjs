@@ -1,3 +1,4 @@
+import { catalog, marketAction, available } from "./market.mjs";
 import { parseBuffer } from "music-metadata";
 import express from "express";
 import { sql, get, all, transaction } from "./database.mjs";
@@ -203,11 +204,27 @@ app.get("/api/preview/:org/:id", async (req, res) => {
     demo: o.demo,
   });
 });
-app.get("/api/state", (req, res) => {
+async function profileHome(req) {
+  if (req.team || !req.o || req.o.demo || req.o.accountEmail === req.s.email)
+    return [req.s.org, req.o];
+  const rows = await marketRows(req);
+  return (
+    rows.find(
+      ([, o]) => o.role === "creator" && o.accountEmail === req.s.email,
+    ) ||
+    rows.find(([, o]) => o.profiles?.[req.s.email]?.marketId) || [
+      req.s.org,
+      req.o,
+    ]
+  );
+}
+app.get("/api/state", async (req, res) => {
   let { s, o, team, owner } = req;
   if (!s)
     return res.json({ guest: true, autoDemo: testDemo && !smtp, testDemo });
   if (!o) return res.json({ setup: true, email: s.email });
+  const [, home] = await profileHome(req);
+  const profile = home.profiles?.[s.email] || o.profiles?.[s.email];
   let items = team
     ? o.items
     : o.items.filter((i) => i.email === s.email && live(i));
@@ -222,6 +239,8 @@ app.get("/api/state", (req, res) => {
   res.json({
     org: s.org,
     email: s.email,
+    styles: team ? o.styles || [] : profile?.styles || [],
+    social: team ? o.social || {} : profile?.social || {},
     role: team ? o.role || "artist" : "creator",
     team: !!team,
     owner,
@@ -237,7 +256,7 @@ app.get("/api/state", (req, res) => {
     campaigns,
     items,
     blocked: o.blocked.includes(s.email),
-    profile: o.profiles?.[s.email],
+    profile,
   });
 });
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } });
@@ -299,8 +318,85 @@ app.get("/api/file/:id", async (req, res) => {
     })
     .send(Buffer.from(f.body));
 });
+
+async function marketRows(req) {
+  check(req.o && req.s);
+  if (req.o.demo) return [[req.s.org, req.o]];
+  return (await all("select id,data from org"))
+    .map((r) => [r.id, JSON.parse(r.data)])
+    .filter(([, o]) => !o.demo);
+}
+app.get("/api/market", async (req, res) =>
+  res.json(catalog(await marketRows(req), req.s, req.team)),
+);
+app.get("/api/discover/:org/:cid/:kind", async (req, res) => {
+  const { org, cid, kind } = req.params;
+  check(req.o && !req.team && ["audio", "cover"].includes(kind));
+  const o = await load(org),
+    c = o?.campaigns.find((c) => c.id === cid);
+  check(
+    c?.listed &&
+      available(o, c) &&
+      !o.blocked.includes(req.s.email) &&
+      c[kind]?.startsWith("/api/file/"),
+  );
+  const f = await get(
+    "select * from asset where id=? and org=?",
+    c[kind].slice(10),
+    org,
+  );
+  check(f && f.mime.startsWith(kind === "audio" ? "audio/" : "image/"));
+  res
+    .set({
+      "Content-Type": f.mime,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(Buffer.from(f.body));
+});
+app.post("/api/market", async (req, res) => {
+  const { s, body: b } = req;
+  check(req.o);
+  if (b.action === "open") {
+    const o = await load(b.org);
+    check(
+      !req.team &&
+        o &&
+        !o.demo &&
+        o.items.some((i) => i.id === b.id && i.email === s.email && live(i)),
+    );
+    await session(res, b.org, s.email);
+    await sql("delete from session where id=?", s.id);
+    return res.json({ ok: true });
+  }
+  const target = b.action === "apply" ? b.org : s.org;
+  check(typeof target === "string" && target.length < 100);
+  await transaction(target, async () => {
+    const o = await load(target);
+    check(o && !!o.demo === !!req.o.demo && (!o.demo || target === s.org));
+    const team =
+      req.team && (o.owner === s.email || o.members.includes(s.email));
+    check(!req.team || team);
+    await marketAction(
+      { o, s, team, body: b },
+      await marketRows(req),
+      (body) =>
+        mutate(
+          { ...req, o, body, team, owner: o.owner === s.email },
+          { get, mail, uuid, base },
+        ),
+      uuid,
+    );
+    await save(target, o);
+  });
+  res.json({ ok: true });
+});
 app.post("/api/action", async (req, res) => {
   check(req.s);
+  if (!req.team && ["profile", "preferences"].includes(req.body.action)) {
+    const [id] = await profileHome(req);
+    req.s = { ...req.s, org: id };
+  }
   await transaction(req.s.org, async () => {
     req.o = await load(req.s.org);
     req.owner = req.o?.owner === req.s.email;

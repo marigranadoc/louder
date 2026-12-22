@@ -1,0 +1,290 @@
+import { verify as check, live, stats } from "./model.mjs";
+export const genres = [
+  "Sertanejo",
+  "Pop",
+  "Rock",
+  "Funk",
+  "Pagode",
+  "Samba",
+  "MPB",
+  "Rap",
+  "Trap",
+  "Eletrônica",
+  "Forró",
+  "Piseiro",
+  "Gospel",
+  "Indie",
+  "Reggae",
+  "R&B",
+  "Country",
+  "Axé",
+  "Outros",
+];
+export function styles(raw = "") {
+  const list = Array.isArray(raw)
+    ? raw
+    : String(raw).split(",").filter(Boolean);
+  check(
+    list.length <= 3 &&
+      new Set(list).size === list.length &&
+      list.every((s) => genres.includes(s)),
+    "Escolha até 3 estilos da lista.",
+  );
+  return list;
+}
+export const networks = {
+  Instagram: "instagram.com",
+  TikTok: "tiktok.com",
+  YouTube: "youtube.com",
+};
+export function social(b) {
+  const result = {};
+  for (const [name, host] of Object.entries(networks)) {
+    let v = String(b[name] || "").trim();
+    if (!v) continue;
+    if (v.includes("/")) {
+      let url;
+      try {
+        url = new URL(v.includes("://") ? v : "https://" + v);
+      } catch {}
+      check(
+        url?.hostname.replace(/^(www|m)\./, "") === host,
+        "Confira o link do " + name,
+      );
+      v = url.pathname.replace(/^\/|\/$/g, "");
+    }
+    if (name === "YouTube" && /^channel\/UC[\w-]{22}$/.test(v)) {
+      result[name] = "https://www.youtube.com/" + v;
+      continue;
+    }
+    v = v.replace(/^@/, "");
+    check(
+      /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,59}$/u.test(v) &&
+        !["reel", "reels", "watch", "shorts", "explore", "stories"].includes(v),
+      "Use o @ do perfil no " + name + ".",
+    );
+    result[name] =
+      "https://www." + host + "/" + (name === "Instagram" ? "" : "@") + v;
+  }
+  return result;
+}
+export function available(o, c) {
+  if (
+    !c ||
+    c.state !== "Aberta" ||
+    c.due <= Date.now() ||
+    !o.artists.some((a) => a.id === c.artist && a.verified)
+  )
+    return false;
+  const used = o.items.filter(
+    (i) =>
+      i.cid === c.id &&
+      live(i) &&
+      (i.state === "Aceito" || i.expires > Date.now()),
+  );
+  return (
+    new Set(used.map((i) => i.email)).size < c.slots &&
+    used.reduce((n, i) => n + Math.max(i.cap, i.change?.terms?.cap || 0), 0) +
+      c.cap <=
+      c.budget
+  );
+}
+export function catalog(rows, s, team) {
+  const people = new Map(),
+    songs = [],
+    history = [],
+    inbox = [],
+    metrics = new Map();
+  for (const [org, o] of rows) {
+    for (const i of o.items) {
+      if (i.status === "Publicado" && i.metric) {
+        if (!metrics.has(i.email)) metrics.set(i.email, []);
+        metrics.get(i.email).push(i);
+      }
+      if (
+        !team &&
+        i.email === s.email &&
+        live(i) &&
+        (i.state === "Aceito" || i.expires > Date.now())
+      )
+        inbox.push({
+          org,
+          id: i.id,
+          name: o.campaigns.find((c) => c.id === i.cid)?.name,
+          state: i.state,
+          office: o.name,
+        });
+    }
+    for (const [email, p] of Object.entries(o.profiles || {}))
+      if (p.marketId && (!people.has(email) || o.accountEmail === email))
+        people.set(email, { p, org });
+    if (team) continue;
+    for (const c of o.campaigns) {
+      const application = o.applications?.find(
+        (a) => a.cid === c.id && a.email === s.email,
+      );
+      if (application)
+        history.push({
+          org,
+          id: c.id,
+          name: c.name,
+          office: o.name,
+          status:
+            application.status === "Pendente" && c.due < Date.now()
+              ? "Prazo encerrado"
+              : application.status,
+        });
+      if (
+        !c.listed ||
+        !available(o, c) ||
+        o.blocked.includes(s.email) ||
+        o.owner === s.email ||
+        o.members.includes(s.email) ||
+        o.items.some((i) => i.cid === c.id && i.email === s.email && live(i))
+      )
+        continue;
+      const artist = o.artists.find((a) => a.id === c.artist);
+      const entry = {
+        org,
+        social: o.social || {},
+        artistName: artist.name,
+        styles: artist.styles?.length ? artist.styles : o.styles || [],
+        applied: application?.status,
+      };
+      for (const k of "id name type rules goal rights version cancel pay base rate free cap due from to rounds tolerance licenseDays".split(
+        " ",
+      ))
+        entry[k] = c[k];
+      for (const k of ["cover", "audio"])
+        entry[k] = o.demo
+          ? c[k]
+          : c[k]
+            ? "/api/discover/" + org + "/" + c.id + "/" + k
+            : null;
+      songs.push(entry);
+    }
+  }
+  const creators = [];
+  for (const [email, { p }] of people) {
+    if (!team || !p.visible || email === s.email) continue;
+    const { views, count } = stats(metrics.get(email) || []);
+    creators.push({ ...card(p), views, count });
+  }
+  const local = rows.find(([id]) => id === s.org)?.[1];
+  return {
+    songs,
+    creators,
+    history,
+    inbox,
+    applications: team
+      ? (local.applications || []).map(({ email, ...a }) => ({
+          ...a,
+          ...statsFor(metrics.get(email)),
+        }))
+      : [],
+    choices: team
+      ? local.campaigns
+          .filter((c) => available(local, c))
+          .map((c) => ({ id: c.id, name: c.name }))
+      : [],
+  };
+}
+function statsFor(items = []) {
+  const { views, count } = stats(items);
+  return { views, count };
+}
+function card(p) {
+  return {
+    id: p.marketId,
+    name: p.name,
+    handle: p.handle,
+    network: p.network,
+    mode: p.mode,
+    styles: p.styles || [],
+    social: p.social || {},
+    img: p.img,
+    portfolio: /^https:\/\//i.test(p.portfolio) ? p.portfolio : "",
+  };
+}
+export async function marketAction(
+  { o, s, team, body: b },
+  rows,
+  invite,
+  uuid,
+) {
+  const c = o.campaigns.find((c) => c.id === b.cid);
+  if (b.action === "apply") {
+    check(
+      !team &&
+        c?.listed &&
+        available(o, c) &&
+        !o.blocked.includes(s.email) &&
+        o.owner !== s.email &&
+        !o.members.includes(s.email) &&
+        !o.items.some((i) => i.cid === c.id && i.email === s.email && live(i)),
+      "Campanha indisponível.",
+    );
+    const p = (rows.find(
+      ([, o]) => o.accountEmail === s.email && o.role === "creator",
+    ) ||
+      rows.find(([, o]) => o.profiles?.[s.email]?.marketId) ||
+      rows.find(([id]) => id === s.org))?.[1].profiles?.[s.email];
+    check(p?.handle && p.name, "Complete seu perfil antes de se candidatar.");
+    o.applications ??= [];
+    check(
+      !o.applications.some((a) => a.cid === c.id && a.email === s.email),
+      "Candidatura já enviada.",
+    );
+    o.applications.unshift({
+      id: uuid(),
+      cid: c.id,
+      email: s.email,
+      profile: card(p),
+      pitch: String(b.pitch || "")
+        .trim()
+        .slice(0, 500),
+      status: "Pendente",
+    });
+    return;
+  }
+  check(team);
+  const a = b.application
+    ? o.applications?.find((a) => a.id === b.application && a.cid === b.cid)
+    : null;
+  if (b.application) check(a?.status === "Pendente");
+  if (b.action === "reject") {
+    check(a);
+    a.status = "Não selecionado";
+    return;
+  }
+  check(
+    b.action === "invite" && available(o, c),
+    "Campanha sem vagas ou indisponível.",
+  );
+  let email = a?.email,
+    p = a?.profile;
+  if (!a)
+    for (const [, org] of rows)
+      for (const [e, x] of Object.entries(org.profiles || {}))
+        if (x.visible && x.marketId && x.marketId === b.person) {
+          email = e;
+          p = x;
+        }
+  check(p && email, "Perfil indisponível.");
+  let contact = o.contacts.find((x) => x.email === email);
+  if (!contact) {
+    contact = {
+      id: uuid(),
+      email,
+      name: p.name,
+      handle: p.handle,
+      type: c.type,
+    };
+    o.contacts.push(contact);
+  }
+  await invite({ action: "invite", id: c.id, ids: [contact.id] });
+  const match = o.applications?.find(
+    (x) => x.email === email && x.cid === c.id,
+  );
+  if (match) match.status = "Convite enviado";
+}

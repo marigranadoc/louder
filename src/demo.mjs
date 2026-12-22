@@ -1,3 +1,4 @@
+import { marketAction, catalog } from "../market.mjs";
 import { seed } from "../seed.mjs";
 import { live } from "../model.mjs";
 import { mutate } from "../campaigns.mjs";
@@ -22,6 +23,25 @@ export async function previewApi(path, data = {}) {
       : o.owner;
   const team = s.email === o.owner,
     owner = team;
+  if (path === "market") {
+    const rows = [[s.org, o]];
+    if (!data.action) return catalog(rows, s, team);
+    if (data.action !== "open")
+      await marketAction(
+        { s, o, team, body: data },
+        rows,
+        (body) =>
+          mutate(
+            { s, o, team, owner, body },
+            {
+              mail: async () => {},
+              uuid: () => crypto.randomUUID(),
+              base: location.origin,
+            },
+          ),
+        () => crypto.randomUUID(),
+      );
+  }
   if (path === "action")
     await mutate(
       { s, o, owner, team, body: data },
@@ -53,6 +73,8 @@ export async function previewApi(path, data = {}) {
     org: s.org,
     email: s.email,
     team: !!team,
+    styles: team ? o.styles || [] : o.profiles?.[s.email]?.styles || [],
+    social: team ? o.social || {} : o.profiles?.[s.email]?.social || {},
     owner,
     demo: o.demo,
     name: o.name,
@@ -76,6 +98,49 @@ export function enterDemo(role) {
     existing = JSON.parse(sessionStorage.getItem(key));
   } catch {}
   const o = existing?.o?.demo ? existing.o : seed();
+  if (!o.marketReady) {
+    o.marketReady = true;
+    const tags = [
+      ["Sertanejo", "Country"],
+      ["Pop", "Funk"],
+      ["Rock", "Indie"],
+      ["Sertanejo", "Forró"],
+      ["Rap", "Trap"],
+      ["Pagode", "Samba"],
+    ];
+    o.styles = ["Sertanejo", "Pop"];
+    o.artists.forEach((a, i) => (a.styles = tags[i]));
+    o.profiles ??= {};
+    o.contacts.forEach(
+      (x, i) =>
+        (o.profiles[x.email] ??= {
+          name: x.name,
+          handle: x.handle,
+          network: x.type === "Reel" ? "Instagram" : "TikTok",
+          mode: "UGC",
+          img: x.img,
+          styles: tags[i === 8 ? 0 : i % 6],
+          marketId: x.id,
+          visible: true,
+        }),
+    );
+    ["Última Moda", "Te Encontrei", "Outra Direção"].forEach((name, i) =>
+      o.campaigns.push({
+        ...o.campaigns[i],
+        id: "open" + i,
+        name,
+        listed: true,
+        cover: [2, 3, 7][i],
+        base: [35000, 28000, 42000][i],
+        cap: [35000, 28000, 42000][i],
+        rules: [
+          "Grave um cover do refrão com voz e violão. Marque o artista e sinalize a parceria com #publi.",
+          "Crie uma transição de look na virada do refrão. Use o áudio oficial e #publi.",
+          "Mostre um riff de guitarra ou uma reação à faixa em até 30 segundos. Inclua #publi.",
+        ][i],
+      }),
+    );
+  }
   const lastThread = sessionStorage.getItem("louder.preview.thread");
   const creator =
     o.items.find((i) => i.id === lastThread && i.state === "Aceito") ||

@@ -1,3 +1,5 @@
+import { genres, networks } from "../market.mjs";
+import { Headphones } from "lucide-react";
 import React, { useState as state, useEffect as effect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -485,6 +487,7 @@ function Sidebar() {
             {link(["musicas", "Músicas", Music2])}
             {link(["briefings", "Briefings", FileText])}
             {link(nav[1])}
+            {link(["explorar", "Descobrir criadores", Search])}
             {link(nav[4])}
             <small>Operação</small>
             {link(nav[3])}
@@ -496,6 +499,7 @@ function Sidebar() {
           <>
             <small>UGC musical</small>
             {link(nav[0])}
+            {link(["explorar", "Explorar campanhas", Search])}
             {link(["convites", "Convites", Inbox])}
             {link(["campanhas?view=list", "Minhas campanhas", Music2])}
             {link(["entregas", "Meus vídeos", Clapperboard])}
@@ -506,6 +510,7 @@ function Sidebar() {
           </>
         )}
         <small>Parcerias</small>
+        {link(["preferencias", "Estilos e redes", AtSign])}
         {link(["mensagens", "Mensagens", MessageCircleMore])}
       </nav>
       {T && (
@@ -836,6 +841,477 @@ function InboxPage() {
     </>
   );
 }
+function Genres({ value = [] }) {
+  const [tags, set] = state(value);
+  return (
+    <div className="genres">
+      <b>Estilos musicais · {tags.length}/3</b>
+      <input type="hidden" name="styles" value={tags.join(",")} />
+      <div>
+        {genres.map((g) => (
+          <button
+            key={g}
+            type="button"
+            aria-pressed={tags.includes(g)}
+            disabled={!tags.includes(g) && tags.length >= 3}
+            onClick={() =>
+              set(tags.includes(g) ? tags.filter((t) => t !== g) : [...tags, g])
+            }
+          >
+            {g}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+function Networks({ values = {}, creator = false, visible = false }) {
+  return (
+    <>
+      <details className="netForm" open={!!D.email && !D.setup}>
+        <summary>Redes sociais</summary>
+        <ProfileLinks p={{ social: values }} />
+        <p>
+          Use o @ ou link do perfil. Os links são informados por você, sem
+          verificação ou importação de métricas. Apague o campo para
+          desvincular.
+        </p>
+        {Object.keys(networks).map((n) => (
+          <div key={n}>
+            <F
+              title={n}
+              name={n}
+              optional
+              placeholder="@seuperfil"
+              value={values[n] || ""}
+            />
+            {values[n] && (
+              <button
+                type="button"
+                className="outline"
+                onClick={(e) => {
+                  const input = e.currentTarget.form.elements.namedItem(n);
+                  input.value = "";
+                  input.focus();
+                }}
+              >
+                Desvincular {n}
+              </button>
+            )}
+          </div>
+        ))}
+      </details>
+      {creator && (
+        <label className="optMarket">
+          <input type="checkbox" name="visible" defaultChecked={visible} />
+          Mostrar meu perfil, estilos, links e visualizações da Louder para
+          artistas e marcas. Ao receber um convite, meu e-mail fica disponível
+          para a equipe da campanha.
+        </label>
+      )}
+    </>
+  );
+}
+function Preferences() {
+  return (
+    <>
+      <Title title="Estilos e redes sociais" />
+      <p className="lead">
+        Escolha até três estilos para personalizar suas recomendações.
+      </p>
+      <section className="marketPrefs card">
+        <Form submit={(b) => act("preferences", b, () => {})}>
+          <Genres value={D.styles} />
+          <Networks
+            values={D.social}
+            creator={!T}
+            visible={D.profile?.visible}
+          />
+          <button className="primary">Salvar preferências</button>
+        </Form>
+        {T &&
+          D.artists.map((a) => (
+            <details key={a.id}>
+              <summary>
+                {a.name} ·{" "}
+                {a.styles?.join(", ") || a.genre || "Definir estilos"}
+              </summary>
+              <Form
+                submit={(b) =>
+                  act("artistStyles", { ...b, id: a.id }, () => {})
+                }
+              >
+                <Genres value={a.styles || []} />
+                <button className="primary">Salvar estilos do artista</button>
+              </Form>
+            </details>
+          ))}
+      </section>
+    </>
+  );
+}
+function ProfileLinks({ p }) {
+  return (
+    <div className="marketLinks">
+      {Object.entries(p.social || {}).map(([n, url]) => (
+        <a key={n} target="_blank" rel="noreferrer" href={url}>
+          {n} ↗
+        </a>
+      ))}
+      {p.portfolio && (
+        <a target="_blank" rel="noreferrer" href={p.portfolio}>
+          Portfólio ↗
+        </a>
+      )}
+    </div>
+  );
+}
+function Discovery() {
+  const [data, update] = state(null),
+    [tab, choose] = state(q.aba || "all"),
+    [tag, filter] = state(""),
+    [text, search] = state(""),
+    [sort, order] = state(T ? "views" : "match"),
+    [expanded, expand] = state(""),
+    [error, fail] = state("");
+  const load = () =>
+    api("market")
+      .then(update)
+      .catch((e) => fail(e.message));
+  effect(() => {
+    load();
+  }, []);
+  async function send(b) {
+    try {
+      await api("market", b);
+      if (b.action === "open") {
+        if (!demoRole) location.assign("/app/convite/" + b.org + "/" + b.id);
+        else go("/convite/" + b.org + "/" + b.id);
+        return;
+      }
+      await refresh();
+      draw();
+      await load();
+      expand("");
+      toast(
+        b.action === "apply"
+          ? "Candidatura enviada"
+          : b.action === "invite"
+            ? "Convite enviado"
+            : "Candidatura atualizada",
+      );
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+  if (!data) return <p>{error || "Buscando na Louder…"}</p>;
+  const { applications, history, inbox, creators, songs, choices } = data;
+  const prefs = artist
+    ? A.find((x) => x.id === artist)?.styles || D.styles
+    : D.styles;
+  const match = (x) => x.styles.filter((g) => prefs?.includes(g)).length;
+  const list = (T ? creators : songs)
+    .filter(
+      (x) =>
+        (!tag || x.styles.includes(tag)) &&
+        [x.name, x.handle, x.artistName, ...x.styles]
+          .join(" ")
+          .toLowerCase()
+          .includes(text.trim().toLowerCase()),
+    )
+    .sort((a, b) =>
+      sort === "views"
+        ? b.views - a.views
+        : sort === "fee"
+          ? b.cap - a.cap
+          : sort === "date"
+            ? a.due - b.due
+            : match(b) - match(a),
+    );
+  function person(p, metrics, a) {
+    const key = a?.id || p.id;
+    return (
+      <section key={key} className="discoverCard">
+        {a && (
+          <small>
+            {D.campaigns.find((c) => c.id === a.cid)?.name} · {a.status}
+          </small>
+        )}
+        <div className="line">
+          <Avatar p={p} size={48} />
+          <div>
+            <h2>{p.name}</h2>
+            <small>
+              {p.handle} · {p.network}
+            </small>
+          </div>
+        </div>
+        <div className="pills">
+          {p.styles.map((g) => (
+            <span key={g}>{g}</span>
+          ))}
+        </div>
+        <div>
+          <strong>{metrics.views.toLocaleString("pt-BR")}</strong> visualizações{" "}
+          <small>
+            · {metrics.count} {metrics.count === 1 ? "vídeo" : "vídeos"}
+          </small>
+        </div>
+        <ProfileLinks p={p} />
+        {a?.pitch && <p>{a.pitch}</p>}
+        {a ? (
+          a.status === "Pendente" && (
+            <div className="line">
+              <button
+                className="primary"
+                onClick={() =>
+                  send({ action: "invite", application: key, cid: a.cid })
+                }
+              >
+                Convidar
+              </button>
+              <button
+                className="outline"
+                onClick={() =>
+                  send({ action: "reject", application: key, cid: a.cid })
+                }
+              >
+                Recusar
+              </button>
+            </div>
+          )
+        ) : expanded === key ? (
+          choices.length ? (
+            <Form submit={(b) => send({ ...b, action: "invite", person: key })}>
+              <F
+                name="cid"
+                title="Para qual campanha?"
+                options={choices.map((x) => [x.id, x.name])}
+              />
+              <button className="primary">Enviar convite</button>
+            </Form>
+          ) : (
+            <button className="outline" onClick={() => go("/campanhas")}>
+              Ver campanhas · sem vagas disponíveis
+            </button>
+          )
+        ) : (
+          <button className="outline" onClick={() => expand(key)}>
+            Convidar para campanha
+          </button>
+        )}
+      </section>
+    );
+  }
+  return (
+    <div className="discovery">
+      <Title title={T ? "Descobrir criadores" : "Explorar campanhas"}>
+        <button className="outline" onClick={() => go("/preferencias")}>
+          Estilos e redes
+        </button>
+      </Title>
+      <p className="lead">
+        {T
+          ? "Compare as visualizações de vídeos com métricas registradas na Louder. Os links são informados pelos criadores."
+          : "Ouça o trecho, confira o cachê e conte ao artista como você usaria a música."}
+      </p>
+      <div className="tabs">
+        {[
+          ["all", T ? "Criadores" : "Abertas"],
+          [
+            "applied",
+            T
+              ? "Candidaturas (" +
+                applications.filter((a) => a.status === "Pendente").length +
+                ")"
+              : "Minhas candidaturas",
+          ],
+          ...(T ? [] : [["inbox", "Parcerias e convites"]]),
+        ].map(([id, name]) => (
+          <button
+            key={id}
+            className={tab === id ? "selected" : ""}
+            aria-pressed={tab === id}
+            onClick={() => {
+              choose(id);
+              expand("");
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {tab === "all" ? (
+        <>
+          <div className="marketTools">
+            <input
+              type="search"
+              placeholder={T ? "Nome ou @ do criador" : "Música ou artista"}
+              value={text}
+              onChange={(e) => search(e.target.value)}
+            />
+            <select
+              aria-label="Estilo musical"
+              value={tag}
+              onChange={(e) => filter(e.target.value)}
+            >
+              <option value="">Todos os estilos</option>
+              {genres.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Ordenar"
+              value={sort}
+              onChange={(e) => order(e.target.value)}
+            >
+              <option value="match">Meus estilos primeiro</option>
+              {T ? (
+                <option value="views">Mais visualizações</option>
+              ) : (
+                <>
+                  <option value="fee">Maior cachê</option>
+                  <option value="date">Prazo mais próximo</option>
+                </>
+              )}
+            </select>
+          </div>
+          <div className="marketGrid">
+            {list.map((x) =>
+              T ? (
+                person(x, x)
+              ) : (
+                <section key={x.id} className="discoverCard">
+                  <div className="line">
+                    <Cover c={x} />
+                    <div>
+                      <h2>{x.name}</h2>
+                      <small>
+                        {x.artistName} · {x.type}
+                      </small>
+                    </div>
+                  </div>
+                  <div className="pills">
+                    {x.styles.map((g) => (
+                      <span key={g}>{g}</span>
+                    ))}
+                  </div>
+                  <div>
+                    <strong>
+                      {x.rate ? "Até " : ""}
+                      {money(x.cap)}
+                    </strong>{" "}
+                    · Entrega até {date(x.due)}
+                  </div>
+                  {x.rate > 0 && (
+                    <small>
+                      {money(x.base)} fixos + {money(x.rate)} por mil views
+                      acima de {x.free}
+                    </small>
+                  )}
+                  <ProfileLinks p={x} />
+                  {expanded === x.id ? (
+                    <>
+                      <Player c={x} mini />
+                      {demoRole && (
+                        <small>
+                          Áudio de exemplo compartilhado pelas campanhas da
+                          demo.
+                        </small>
+                      )}
+                      <Terms c={x} />
+                      {!x.applied && (
+                        <Form
+                          submit={(b) =>
+                            send({
+                              ...b,
+                              action: "apply",
+                              cid: x.id,
+                              org: x.org,
+                            })
+                          }
+                        >
+                          <F
+                            title="Como você usaria a música?"
+                            name="pitch"
+                            type="textarea"
+                            maxLength={500}
+                            placeholder="Ex. Um cover acústico do refrão…"
+                          />
+                          <small>
+                            O artista receberá seu perfil, links e métricas da
+                            Louder. Se enviar um convite, a equipe terá acesso
+                            ao seu e-mail. A candidatura não confirma a
+                            parceria.
+                          </small>
+                          <button className="primary">
+                            Enviar candidatura
+                          </button>
+                        </Form>
+                      )}
+                      <button className="outline" onClick={() => expand("")}>
+                        Fechar
+                      </button>
+                    </>
+                  ) : (
+                    <button className="primary" onClick={() => expand(x.id)}>
+                      <Headphones size={16} />
+                      Ouvir e ver briefing
+                    </button>
+                  )}
+                  {x.applied && <small>Candidatura · {x.applied}</small>}
+                </section>
+              ),
+            )}
+          </div>
+          {!list.length && (
+            <Empty>
+              {tag || text
+                ? "Nenhum resultado com esses filtros."
+                : T
+                  ? "Nenhum criador publicou o perfil ainda."
+                  : "Nenhuma campanha aberta no momento."}
+            </Empty>
+          )}
+        </>
+      ) : tab === "applied" && T ? (
+        <div className="marketGrid">
+          {applications.length ? (
+            applications.map((a) => person(a.profile, a, a))
+          ) : (
+            <Empty>
+              As candidaturas das suas campanhas abertas aparecem aqui.
+            </Empty>
+          )}
+        </div>
+      ) : (
+        <>
+          {(tab === "inbox" ? inbox : history).map((x) => (
+            <section className="discoverCard" key={x.org + x.id}>
+              <b>
+                {x.name} · {x.office}
+              </b>
+              {x.state ? (
+                <button
+                  className="outline"
+                  onClick={() => send({ ...x, action: "open" })}
+                >
+                  {x.state === "Aceito" ? "Abrir parceria" : "Ver convite"}
+                </button>
+              ) : (
+                <span>{x.status}</span>
+              )}
+            </section>
+          ))}
+          {!(tab === "inbox" ? inbox : history).length && (
+            <Empty>Nenhum registro ainda.</Empty>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function CreatorDesk({ invites = false }) {
   const requests = I.filter((i) => i.state === "Convite"),
     work = I.filter(active).sort(
@@ -858,6 +1334,9 @@ function CreatorDesk({ invites = false }) {
         <button className="outline" onClick={() => go("/perfil")}>
           <UserRound size={17} />
           Meu perfil
+        </button>
+        <button className="primary" onClick={() => go("/explorar")}>
+          Explorar campanhas
         </button>
       </Title>
       <p className="lead">
@@ -1226,7 +1705,11 @@ function App() {
                   <X size={14} />
                 </button>
               )}
-              {page === "mensagens" ? (
+              {page === "explorar" ? (
+                <Discovery />
+              ) : page === "preferencias" ? (
+                <Preferences />
+              ) : page === "mensagens" ? (
                 <InboxPage />
               ) : T && ["musicas", "briefings"].includes(page) ? (
                 <LibraryPage tracks={page === "musicas"} />
@@ -1270,6 +1753,7 @@ function App() {
           <footer>
             {[
               nav[0],
+              ["explorar", T ? "Criadores" : "Explorar", Search],
               T
                 ? ["musicas", "Músicas", Music2]
                 : ["convites", "Convites", Inbox],
@@ -2010,6 +2494,26 @@ function Campaign({ c }) {
           </>
         )}
       </div>
+      {c.state === "Aberta" && (
+        <div className="marketTools">
+          <button
+            className="outline"
+            onClick={() =>
+              act("listing", { id: c.id, listed: !c.listed }, () => {})
+            }
+          >
+            {c.listed
+              ? "Fechar candidaturas"
+              : "Abrir candidaturas e compartilhar áudio e briefing"}
+          </button>
+          <button
+            className="outline"
+            onClick={() => go("/explorar?aba=applied")}
+          >
+            Ver candidaturas
+          </button>
+        </div>
+      )}
       {!!r.length && (
         <button className="task" onClick={() => show("Entrega", r[0])}>
           {r.length} em revisão{" "}
@@ -3503,6 +4007,8 @@ function Login() {
                 }
               />
             )}
+            <Genres key={"styles-" + kind} />
+            <Networks creator={kind === "creator"} />
             <button className="primary">
               {kind === "creator"
                 ? "Criar perfil"
@@ -4000,6 +4506,11 @@ function Builder({ c: initial = {} }) {
             options={A.map((a) => [a.id, a.name])}
             value={c.artist || artist}
           />
+          <label className="optMarket">
+            <input type="checkbox" name="listed" defaultChecked={c.listed} />
+            Abrir candidaturas e compartilhar áudio, capa, briefing e cachê com
+            criadores da Louder
+          </label>
           {f("name", "Nome da faixa")}
           {f("version", "Versão", "text", "Original")}
           {f("goal", "Objetivo", "text", "Divulgar a faixa")}
@@ -4862,6 +5373,10 @@ function AccountPage({ settings }) {
         <p className="lead">
           Veja como você acessa a Louder e recebe avisos da conta.
         </p>
+        <button className="setting" onClick={() => go("/preferencias")}>
+          Estilos e redes sociais
+          <ChevronRight />
+        </button>
         <h2>Acesso</h2>
         {[
           [
@@ -4910,6 +5425,7 @@ function AccountPage({ settings }) {
       </div>
     );
   const links = [
+    [AtSign, "Estilos e redes sociais", () => go("/preferencias")],
     [UserRound, "Perfil e privacidade", () => show("Perfil")],
     [AtSign, "Minha conta", () => show("Conta")],
     [LayoutGrid, "Sistema visual", () => go("/sistema")],
@@ -5146,7 +5662,7 @@ function Modal() {
           <Form submit={(b) => act("artist", b)}>
             <F name="name" title="Nome artístico" />
             <F name="url" title="Perfil oficial" type="url" />
-            <F name="genre" title="Gêneros" />
+            <Genres value={D.styles} />
             <button className="primary">Cadastrar artista</button>
           </Form>
         ) : t === "Adicionar contato" ? (
@@ -5279,6 +5795,12 @@ function Modal() {
             {!T && (
               <>
                 <Form submit={(b) => act("profile", b)}>
+                  <Genres value={D.styles} />
+                  <Networks
+                    values={D.social}
+                    creator
+                    visible={D.profile?.visible}
+                  />
                   <F title="Nome" name="name" value={D.profile?.name} />
                   <F title="Perfil" name="handle" value={D.profile?.handle} />
                   <F title="Rede" name="network" value={D.profile?.network} />

@@ -1,0 +1,142 @@
+import "./test-env.mjs";
+import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { seed } from "./seed.mjs";
+import { DatabaseSync } from "node:sqlite";
+const dir = mkdtempSync(tmpdir() + "/market-"),
+  file = dir + "/m.sqlite";
+const proc = spawn(process.execPath, ["server.mjs"], {
+  env: {
+    ...process.env,
+    DB: file,
+    PORT: "3948",
+    LOUDER_DATABASE_URL: "",
+    SMTP_URL: "",
+  },
+});
+try {
+  await once(proc.stdout, "data");
+  const db = new DatabaseSync(file);
+  const o = seed();
+  o.demo = false;
+  o.items = [];
+  o.contacts = [];
+  o.campaigns[0].listed = true;
+  o.campaigns[0].audio = "/api/file/audio";
+  o.campaigns[0].cover = null;
+  db.prepare("insert into org values(?,?)").run("office", JSON.stringify(o));
+  db.prepare("insert into asset values(?,?,?,?)").run(
+    "audio",
+    "office",
+    "audio/mpeg",
+    Buffer.from("test"),
+  );
+  for (let [id, email] of [
+    ["office", o.owner],
+    ["home", "music@example.test"],
+    ["other", "other@example.test"],
+  ])
+    db.prepare("insert into session values(?,?,?,?)").run(
+      id,
+      id,
+      email,
+      Date.now() + 60000,
+    );
+  async function request(id, path, data, expected = 200) {
+    const r = await fetch("http://127.0.0.1:3948/api/" + path, {
+      method: data ? "POST" : "GET",
+      headers: {
+        cookie: "sid=" + id,
+        "X-Louder": "1",
+        "content-type": "application/json",
+      },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    const raw = await r.text();
+    assert.equal(r.status, expected, raw.slice(0, 120));
+    if (r.ok && data?.action === "open")
+      return r.headers.get("set-cookie").split(";")[0].slice(4);
+    return raw === "test" ? raw : JSON.parse(raw);
+  }
+  const setup = {
+    action: "setup",
+    role: "creator",
+    user: "Ana",
+    handle: "@ana",
+    network: "TikTok",
+    adult: true,
+    visible: true,
+    styles: "Pop,Rock",
+    Instagram: "ana",
+    TikTok: "@anamusica",
+    YouTube: "https://www.youtube.com/@anacover",
+  };
+  await request(
+    "home",
+    "action",
+    { ...setup, styles: "Pop,Rock,Funk,Trap" },
+    400,
+  );
+  await request(
+    "home",
+    "action",
+    { ...setup, TikTok: "https://example.org/user" },
+    400,
+  );
+  await request("home", "action", setup);
+  await request("other", "action", { ...setup, visible: false });
+  let directory = await request("office", "market");
+  assert.equal(directory.creators.length, 1);
+  assert.equal(
+    directory.creators[0].social.YouTube,
+    "https://www.youtube.com/@anacover",
+  );
+  assert.ok(!JSON.stringify(directory).includes("music@example.test"));
+  let market = await request("home", "market");
+  assert.equal(market.songs.length, 1);
+  assert.ok(!("budget" in market.songs[0]));
+  assert.equal(await request("home", market.songs[0].audio.slice(5)), "test");
+  const apply = { action: "apply", org: "office", cid: "c0", pitch: "Cover" };
+  await request("home", "market", { ...apply, cid: "c1" }, 400);
+  await request("home", "market", apply);
+  await request("home", "market", apply, 400);
+  const [a] = (await request("office", "market")).applications;
+  assert.equal(a.pitch, "Cover");
+  await request("office", "market", {
+    action: "invite",
+    application: a.id,
+    cid: "c0",
+  });
+  const [i] = (await request("home", "market")).inbox;
+  await request("other", "market", { ...i, action: "open" }, 400);
+  const sid = await request("home", "market", { ...i, action: "open" });
+  assert.equal((await request(sid, "state")).profile.name, "Ana");
+  await request(sid, "action", {
+    action: "accept",
+    id: i.id,
+    rev: 1,
+    handle: "@ana",
+    adult: true,
+  });
+  await request(sid, "action", { action: "message", id: i.id, text: "oi" });
+  assert.equal(
+    (await request("office", "state")).items[0].messages[0].text,
+    "oi",
+  );
+  await request(sid, "action", {
+    action: "preferences",
+    styles: "Pop",
+    visible: false,
+  });
+  assert.equal((await request("office", "market")).creators.length, 0);
+  db.close();
+  console.log(
+    "OK • contas isoladas, limite de estilos, redes, visibilidade, áudio, candidatura, convite, aceite e chat",
+  );
+} finally {
+  proc.kill();
+  rmSync(dir, { recursive: true, force: true });
+}

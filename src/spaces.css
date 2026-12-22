@@ -456,3 +456,198 @@
     font-size: 12px;
   }
 }
+.shell footer {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.genres,
+.netForm,
+.marketPrefs details {
+  margin: 16px 0;
+  font-size: 14px;
+}
+.genres > div,
+.pills,
+.marketLinks,
+.marketTools {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.genres button,
+.pills span {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 18px;
+  background: #f3f3f3;
+  color: #333;
+  min-height: 0;
+  height: auto;
+  width: auto;
+  display: inline-flex;
+}
+.genres button[aria-pressed="true"] {
+  background: #222;
+  color: white;
+}
+.genres button:disabled {
+  opacity: 0.43;
+}
+.netForm summary,
+.marketPrefs summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 9px 0;
+}
+.netForm p,
+.discoverCard small {
+  font-size: 13px;
+  color: #646464;
+  line-height: 1.45;
+}
+.optMarket {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 12px 0;
+}
+.optMarket input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: #f85f07;
+}
+.marketPrefs {
+  max-width: 700px;
+  padding: 24px;
+}
+.marketGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(325px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.discoverCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+  background: white;
+  border-radius: 18px;
+  border: 1px solid #e9e9e9;
+  padding: 22px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.discoverCard h2 {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+  margin: 0 0 3px;
+}
+.discoverCard strong {
+  font-size: 19px;
+}
+.discoverCard .cover {
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+}
+.discoverCard .pills,
+.marketLinks {
+  margin: 0;
+}
+.pills span {
+  color: #9b3d04;
+  background: #fff1e7;
+}
+.marketLinks a {
+  font-size: 13px;
+  text-decoration: underline;
+}
+.marketLinks:empty,
+.pills:empty {
+  display: none;
+}
+.marketTools {
+  margin: 20px 0 6px;
+}
+.marketTools input,
+.marketTools select {
+  flex: 1;
+  min-width: 155px;
+  width: auto;
+  height: 42px;
+  background: white;
+  border: 1px solid #e8e8e8;
+  border-radius: 11px;
+  padding: 0 12px;
+}
+.discovery .tabs {
+  display: flex;
+  overflow: auto;
+  gap: 12px;
+}
+.discovery .tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.discovery .tabs button[aria-pressed="true"] {
+  border-bottom: 2px solid #f85f07;
+  color: #181818;
+}
+.discoverCard .player {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .shell footer button {
+    font-size: 10px;
+    padding: 2px 0;
+  }
+  .discoverCard,
+  .marketPrefs {
+    padding: 16px;
+  }
+  .marketTools input {
+    flex-basis: 100%;
+  }
+  .marketTools select {
+    min-width: 0;
+    font-size: 12px;
+  }
+  .desk .actions {
+    flex-wrap: wrap;
+  }
+  .marketTools button {
+    height: auto;
+    white-space: normal;
+    padding: 10px;
+  }
+}
+.authPanel .roles + form label.optMarket {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.authPanel .genres button {
+  font-size: 13px;
+  width: auto;
+  height: auto;
+  line-height: 1.3;
+}
+.marketPrefs .netForm .outline {
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.discovery .tabs {
+  scrollbar-width: thin;
+}
+@media (max-width: 600px) {
+  .discovery .tabs {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+  .discovery .tabs button {
+    font-size: 13px;
+  }
+}

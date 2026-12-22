@@ -1,3 +1,4 @@
+import { styles, social } from "./market.mjs";
 import {
   day,
   cost,
@@ -84,6 +85,8 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     if (creator) check(b.adult, "Confirme que você tem 18 anos ou mais.");
     const user = str(b.user);
     return {
+      styles: styles(b.styles),
+      social: social(b),
       accountEmail: s.email,
       role,
       ...(creator
@@ -93,6 +96,10 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
                 name: user,
                 handle: str(b.handle),
                 network: str(b.network),
+                styles: styles(b.styles),
+                social: social(b),
+                visible: !!b.visible,
+                marketId: uuid(),
                 mode: "UGC",
                 portfolio: "",
               },
@@ -167,10 +174,45 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     return o;
   }
   o.events.push({ a, id, at: now, user: s.email });
+  if (a === "preferences" || a === "artistStyles") {
+    const tags = styles(b.styles);
+    if (a === "artistStyles") {
+      const artist = o.artists.find((x) => x.id === id);
+      check(team && artist);
+      artist.styles = tags;
+      artist.genre = tags.join(", ");
+      return o;
+    }
+    if (team) {
+      o.styles = tags;
+      o.social = social(b);
+    } else {
+      const profile = o.profiles?.[s.email];
+      check(profile, "Complete o perfil primeiro.");
+      Object.assign(profile, {
+        styles: tags,
+        social: social(b),
+        visible: !!b.visible,
+        marketId: profile.marketId || uuid(),
+      });
+    }
+    return o;
+  }
+  if (a === "listing") {
+    check(team && c && c.state === "Aberta");
+    c.listed = !!b.listed;
+    return o;
+  }
   if (a === "profile") {
     check(b.adult);
     o.profiles ??= {};
+    const previous = o.profiles[s.email] || {};
     o.profiles[s.email] = {
+      ...previous,
+      marketId: previous.marketId || uuid(),
+      ...(b.styles !== undefined
+        ? { styles: styles(b.styles), social: social(b), visible: !!b.visible }
+        : {}),
       name: str(b.name),
       handle: str(b.handle),
       network: str(b.network),
@@ -522,7 +564,9 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     let artist = {
       id: uuid(),
       name: str(b.name),
-      genre: str(b.genre),
+      styles: styles(b.styles ?? (b.genre ? undefined : o.styles)),
+      genre:
+        b.styles !== undefined ? styles(b.styles).join(", ") : str(b.genre),
       url: link(b.url),
       verified: !!o.demo,
     };
@@ -596,6 +640,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           ? await file(b.audio, "audio")
           : null;
     v.cover = b.cover ? await file(b.cover, "image") : null;
+    v.listed = !!b.listed;
     v.preview = !!b.preview;
     v.licenseDays = int(b.licenseDays || 30, 1);
     v.rounds = int(b.rounds ?? 2);
