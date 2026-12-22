@@ -237,16 +237,14 @@ try {
     await input("user").fill("Nina");
     if (choice) await input("name").fill("Nome QA");
     else {
-      await input("handle").fill("@nina");
       await input("adult").check();
     }
-    if (role === "artista")
-      await input("url").fill("https://instagram.com/nina");
+    await next("Continuar");
+    await p.getByText("Informe pelo menos uma rede social.").waitFor();
+    await input("TikTok").fill("@nina");
     await next("Continuar");
     for (const genre of ["Pop", "Rock", "Sertanejo"]) await next(genre);
     assert.ok(await p.getByText("Funk", { exact: true }).isDisabled());
-    await next("Continuar");
-    await input("TikTok").fill("@nina");
     await next("Voltar");
     await next("Continuar");
     assert.equal(await input("TikTok").inputValue(), "@nina");

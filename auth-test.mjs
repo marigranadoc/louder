@@ -87,6 +87,7 @@ try {
   await p.getByRole("button", { name: "Produtor", exact: true }).click();
   await p.getByText("Vários artistas", { exact: true }).click();
   await field("user").fill("Equipe QA");
+  await field("Instagram").fill("@equipe");
   await field("name").fill("Louder QA");
   await p.getByText("Criar escritório").click();
   await p.locator("aside .office").waitFor();
@@ -146,11 +147,9 @@ try {
       })
       .click();
     if (role !== "creator") await p.getByText(label, { exact: true }).click();
-    if (label === "Artista solo")
-      await field("url").fill("https://www.instagram.com/teste");
+    await field("TikTok").fill("@teste");
     await field("user").fill("Teste " + label);
     if (role === "creator") {
-      await field("handle").fill("@teste");
       await field("adult").check();
     } else await field("name").fill("Equipe " + label);
     await p.locator("form .primary").click();

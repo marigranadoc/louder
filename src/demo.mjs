@@ -1,3 +1,5 @@
+import { career, maxClips } from "../portfolio.mjs";
+import { demoFile } from "./demoFiles.mjs";
 import { marketAction, catalog } from "../market.mjs";
 import { seed } from "../seed.mjs";
 import { live } from "../model.mjs";
@@ -15,6 +17,9 @@ export function existing() {
 export async function previewApi(path, data = {}) {
   let saved = JSON.parse(sessionStorage.getItem(key) || "null");
   if (path === "login" && data.action === "logout") {
+    for (const p of Object.values(saved?.o.profiles || {}))
+      for (const m of [p.photo, ...(p.clips || [])])
+        if (m?.local) await demoFile(m.id, null);
     sessionStorage.removeItem(key);
     return {};
   }
@@ -29,6 +34,32 @@ export async function previewApi(path, data = {}) {
       : o.owner;
   const team = s.email === o.owner,
     owner = team;
+  if (path === "career") return career([[s.org, o]], s.email);
+  if (path === "portfolio-media") {
+    const kind = data.get("kind"),
+      file = data.get("file");
+    const p = (o.profiles[s.email] ??= { name: o.user });
+    if (kind === "clip" && (p.clips?.length || 0) >= maxClips)
+      throw Error("Remova um vídeo para adicionar outro.");
+    const id = crypto.randomUUID();
+    await demoFile(id, file);
+    const m = { id, local: true, title: data.get("title") };
+    if (kind === "photo") {
+      if (p.photo) await demoFile(p.photo.id, null);
+      p.photo = m;
+    } else (p.clips ??= []).unshift(m);
+  }
+  if (
+    path === "action" &&
+    ["removeClip", "removePhoto"].includes(data.action)
+  ) {
+    const p = o.profiles[s.email];
+    const media =
+      data.action === "removePhoto"
+        ? p?.photo
+        : p?.clips?.find((x) => x.id === data.id);
+    if (media?.local) await demoFile(media.id, null);
+  }
   if (path === "market") {
     const rows = [[s.org, o]];
     if (!data.action) return catalog(rows, s, team);
@@ -189,6 +220,46 @@ export function enterDemo(role, setup) {
         id: o.artists[0].id,
         verified: true,
       });
+  }
+  if (!o.portfolioSeed && !o.solo) {
+    const p = o.contacts.find((x) => x.id === "p8");
+    for (const [i, name, views, likes, days] of [
+      [0, "Meu Lugar", 38100, 2740, 11],
+      [1, "Sol de Abril", 52400, 3871, 42],
+      [2, "Outra Vez", 17300, 971, 79],
+    ]) {
+      const id = "history" + i,
+        at = Date.now() - days * 86400000;
+      o.campaigns.push({
+        ...o.campaigns[i],
+        id,
+        name,
+        state: "Encerrada",
+        listed: false,
+        start: at - 86400000,
+        due: at,
+        pay: at + 7 * 86400000,
+      });
+      o.items.push({
+        ...p,
+        id: "release" + i,
+        cid: id,
+        type: o.campaigns[i].type,
+        state: "Aceito",
+        status: "Publicado",
+        rev: 1,
+        history: [],
+        published: at,
+        due: at,
+        approved: at,
+        amount: 25000,
+        cap: 25000,
+        paid: at + 7 * 86400000,
+        received: at + 7 * 86400000,
+        metric: { views, likes, comments: 120, at: at + 7 * 86400000 },
+      });
+    }
+    o.portfolioSeed = true;
   }
   const lastThread = sessionStorage.getItem("louder.preview.thread");
   const creator =

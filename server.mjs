@@ -1,3 +1,4 @@
+import { career, chunkSize, maxVideo, maxClips } from "./portfolio.mjs";
 import { catalog, marketAction, available } from "./market.mjs";
 import { parseBuffer } from "music-metadata";
 import express from "express";
@@ -405,6 +406,171 @@ async function marketRows(req) {
     .map((r) => [r.id, JSON.parse(r.data)])
     .filter(([, o]) => !o.demo);
 }
+app.get("/api/career", async (req, res) => {
+  check(req.s && req.o && !req.team);
+  res.json(career(await marketRows(req), req.s.email));
+});
+app.post(
+  "/api/portfolio-media",
+  multer({ limits: { fileSize: chunkSize + 1 } }).single("file"),
+  async (req, res) => {
+    check(req.o && req.s);
+    const [org] = await profileHome(req);
+    const { kind, token } = req.body,
+      f = req.file,
+      part = Number(req.body.part),
+      size = Number(req.body.size);
+    let uploadToken;
+    const image = kind === "photo";
+    check(image || (kind === "clip" && !req.team));
+    check(
+      f &&
+        Number.isSafeInteger(size) &&
+        size > 0 &&
+        size <= (image ? chunkSize : maxVideo) &&
+        Number.isInteger(part) &&
+        part >= 0 &&
+        part * chunkSize < size &&
+        f.size === Math.min(chunkSize, size - part * chunkSize),
+      "Arquivo incompleto ou acima do limite.",
+    );
+    await transaction(org, async () => {
+      const o = await load(org);
+      o.profiles ??= {};
+      const p = (o.profiles[req.s.email] ??= {
+        name: req.s.email.split("@")[0],
+      });
+      p.marketId ??= uuid();
+      let media = p.pendingUpload;
+      if (part === 0) {
+        const mime = req.body.mime;
+        const sig = f.buffer.subarray(0, 12).toString("hex");
+        check(
+          {
+            "image/jpeg": sig.startsWith("ffd8ff"),
+            "image/png": sig.startsWith("89504e470d0a1a0a"),
+            "image/webp":
+              sig.startsWith("52494646") && sig.endsWith("57454250"),
+            "video/mp4": sig.slice(8, 16) === "66747970",
+            "video/webm": sig.startsWith("1a45dfa3"),
+          }[mime],
+          "Arquivo inválido para o formato escolhido.",
+        );
+        check(
+          image
+            ? /^image\/(jpeg|webp|png)$/.test(mime)
+            : /^video\/(mp4|webm)$/.test(mime),
+          "Formato de arquivo inválido.",
+        );
+        check(
+          image || (!req.team && (p.clips?.length || 0) < maxClips),
+          "Remova um vídeo para adicionar outro.",
+        );
+        media = {
+          id: uuid(),
+          kind,
+          mime,
+          size,
+          next: 0,
+          title: String(req.body.title || "Vídeo")
+            .trim()
+            .slice(0, 90),
+        };
+        p.pendingUpload = media;
+      } else
+        check(
+          media &&
+            token === media.id &&
+            media.next === part &&
+            media.size === size &&
+            media.kind === kind,
+          "O envio foi interrompido. Tente novamente.",
+        );
+      await sql(
+        "insert into asset values(?,?,?,?)",
+        media.id + "-" + part,
+        "portfolio-" + org,
+        media.mime,
+        f.buffer,
+      );
+      uploadToken = media.id;
+      media.next++;
+      if (media.next * chunkSize >= size) {
+        const finished = {
+          ...media,
+          src:
+            "/api/portfolio-media/" + org + "/" + p.marketId + "/" + media.id,
+        };
+        if (image) p.photo = finished;
+        else (p.clips ??= []).unshift(finished);
+        delete p.pendingUpload;
+      }
+      await save(org, o);
+    });
+    res.json({ token: uploadToken });
+  },
+);
+app.get("/api/portfolio-media/:org/:person/:id", async (req, res) => {
+  check(req.o);
+  const { org, person, id } = req.params,
+    o = await load(org);
+  const entry = Object.entries(o?.profiles || {}).find(
+    ([, p]) => p.marketId === person,
+  );
+  check(entry && (entry[0] === req.s.email || (req.team && entry[1].visible)));
+  const p = entry[1],
+    media = [p.photo, ...(p.clips || [])].find((m) => m?.id === id);
+  check(media);
+  const { size, mime } = media;
+  res.set({
+    "Content-Type": mime,
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Accept-Ranges": "bytes",
+  });
+  const range = req.get("range")?.match(/^bytes=(\d+)-(\d*)$/);
+  const start = range ? Number(range[1]) : 0;
+  const end = range
+    ? Math.min(
+        range[2] ? Number(range[2]) : size - 1,
+        size - 1,
+        start + chunkSize - 1,
+      )
+    : size - 1;
+  if (start > end)
+    return res
+      .status(416)
+      .set("Content-Range", "bytes */" + size)
+      .end();
+  if (range)
+    res
+      .status(206)
+      .set("Content-Range", "bytes " + start + "-" + end + "/" + size);
+  res.set("Content-Length", String(end - start + 1));
+  if (req.method === "HEAD") return res.end();
+  for (
+    let k = Math.floor(start / chunkSize);
+    k <= Math.floor(end / chunkSize);
+    k++
+  ) {
+    if (res.destroyed) return;
+    const f = await get(
+      "select body from asset where id=? and org=?",
+      id + "-" + k,
+      "portfolio-" + org,
+    );
+    if (!f) return res.destroy();
+    res.write(
+      Buffer.from(f.body).subarray(
+        Math.max(0, start - k * chunkSize),
+        end - k * chunkSize + 1,
+      ),
+    );
+  }
+  res.end();
+});
+
 app.get("/api/market", async (req, res) =>
   res.json(catalog(await marketRows(req), req.s, req.team)),
 );
@@ -472,7 +638,18 @@ app.post("/api/market", async (req, res) => {
 });
 app.post("/api/action", async (req, res) => {
   check(req.s);
-  if (!req.team && ["profile", "preferences"].includes(req.body.action)) {
+  if (
+    !req.team &&
+    [
+      "profile",
+      "preferences",
+      "feature",
+      "credits",
+      "removePhoto",
+      "removeClip",
+      "pinClip",
+    ].includes(req.body.action)
+  ) {
     const [id] = await profileHome(req);
     req.s = { ...req.s, org: id };
   }

@@ -86,8 +86,53 @@ try {
     { ...setup, TikTok: "https://example.org/user" },
     400,
   );
+  await request(
+    "home",
+    "action",
+    { ...setup, Instagram: "", TikTok: "", YouTube: "" },
+    400,
+  );
   await request("home", "action", setup);
   await request("other", "action", { ...setup, visible: false });
+  const payload = Buffer.alloc(3000050);
+  payload.write("ftyp", 4);
+  payload.write("abcdef", 2999998);
+  let token = "";
+  for (let part = 0; part < 2; part++) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({
+      kind: "clip",
+      mime: "video/mp4",
+      size: payload.length,
+      part,
+      token,
+      title: "Cover",
+    }))
+      form.append(k, v);
+    form.append(
+      "file",
+      new Blob([payload.subarray(part * 3000000, (part + 1) * 3000000)]),
+      "cover.mp4",
+    );
+    const r = await fetch("http://127.0.0.1:3948/api/portfolio-media", {
+      method: "POST",
+      headers: { cookie: "sid=home", "X-Louder": "1" },
+      body: form,
+    });
+    assert.equal(r.status, 200);
+    token = (await r.json()).token;
+  }
+  const clip = (await request("office", "market")).creators[0].clips[0];
+  const stream = (who) =>
+    fetch("http://127.0.0.1:3948" + clip.src, {
+      headers: { cookie: "sid=" + who, Range: "bytes=2999998-3000003" },
+    });
+  const response = await stream("office");
+  assert.equal(response.status, 206);
+  assert.equal(await response.text(), "abcdef");
+  assert.equal((await stream("other")).status, 400);
+  await request("home", "action", { action: "removeClip", id: clip.id });
+  assert.equal((await stream("office")).status, 400);
   const media = async (remove = false) => {
     const body = new FormData();
     if (remove) body.append("remove", "1");

@@ -1,4 +1,6 @@
-import { genres, networks } from "../market.mjs";
+import { chunkSize, maxClips, maxVideo } from "../portfolio.mjs";
+import "./profile.css";
+import { genres, networks, signupSocial } from "../market.mjs";
 import { Headphones } from "lucide-react";
 import React, { useState as state, useEffect as effect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -352,6 +354,7 @@ function Logo() {
   );
 }
 function Avatar({ p, size = 32 }) {
+  if (p?.photo) return <ProfilePic p={p} size={size} />;
   return p?.img ? (
     <img
       className="avatar"
@@ -469,7 +472,11 @@ function Sidebar() {
           title="Minha conta"
           onClick={() => show("Conta")}
         >
-          <span>{name[0]}</span>
+          {D.profile?.photo ? (
+            <Avatar p={D.profile} size={32} />
+          ) : (
+            <span>{name[0]}</span>
+          )}
           <div className="grow">
             <b>{name}</b>
             <small>{D.solo ? "Artista solo" : D.profile?.name || D.user}</small>
@@ -934,6 +941,529 @@ function Networks({
     </>
   );
 }
+function useAsset(m) {
+  const [url, assign] = state("");
+  effect(() => {
+    if (!m?.local) return;
+    let gone = false,
+      object;
+    import("./demoFiles.mjs")
+      .then(({ demoFile }) => demoFile(m.id))
+      .then((file) => {
+        if (file && !gone) {
+          object = URL.createObjectURL(file);
+          assign(object);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      if (object) URL.revokeObjectURL(object);
+    };
+  }, [m?.id]);
+  return m?.local ? url : m?.src;
+}
+function ProfilePic({ p, size }) {
+  const url = useAsset(p.photo);
+  return url ? (
+    <img
+      className="avatar profilePhoto"
+      width={size}
+      height={size}
+      src={url}
+      alt={p.name || "Foto do perfil"}
+    />
+  ) : (
+    <Avatar p={{ ...p, photo: null }} size={size} />
+  );
+}
+function FilePicker({ photo = false }) {
+  const [progress, set] = state(null),
+    ref = useRef();
+  async function pick(e) {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.size || f.size > (photo ? chunkSize : maxVideo))
+      return toast(
+        photo
+          ? "Escolha uma imagem de até 3 MB."
+          : "Escolha um vídeo de até 45 MB.",
+      );
+    if (
+      !(photo ? /^image\/(jpeg|webp|png)$/ : /^video\/(mp4|webm)$/).test(f.type)
+    )
+      return toast("Formato não suportado.");
+    set(0);
+    try {
+      let token = "",
+        n = demoRole ? 1 : Math.ceil(f.size / chunkSize);
+      for (let part = 0; part < n; part++) {
+        const data = new FormData();
+        for (const [k, v] of Object.entries({
+          kind: photo ? "photo" : "clip",
+          part,
+          size: f.size,
+          token,
+          mime: f.type,
+          title: f.name.replace(/\.[^.]+$/, ""),
+        }))
+          data.append(k, v);
+        data.append(
+          "file",
+          demoRole
+            ? f
+            : f.slice(part * chunkSize, (part + 1) * chunkSize, f.type),
+          f.name,
+        );
+        const answer = await api("portfolio-media", data);
+        token = answer.token || "";
+        set(Math.round(((part + 1) / n) * 100));
+      }
+      await refresh();
+      draw();
+      toast(photo ? "Foto atualizada" : "Vídeo adicionado");
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      set(null);
+    }
+  }
+  return (
+    <>
+      <input
+        hidden
+        type="file"
+        aria-label={photo ? "Arquivo da foto" : "Arquivo do vídeo"}
+        ref={ref}
+        onChange={pick}
+        accept={
+          photo ? "image/jpeg,image/png,image/webp" : "video/mp4,video/webm"
+        }
+      />
+      <button
+        type="button"
+        className={photo ? "outline" : "primary"}
+        disabled={progress !== null}
+        onClick={() => ref.current.click()}
+      >
+        {photo ? <UserRound size={16} /> : <Plus size={16} />}
+        {progress !== null
+          ? progress + "%"
+          : photo
+            ? D.profile?.photo
+              ? "Trocar foto"
+              : "Adicionar foto"
+            : "Adicionar vídeo"}
+      </button>
+    </>
+  );
+}
+function PhotoSettings() {
+  return (
+    <div className="pictureSettings">
+      <Avatar p={D.profile || { name: D.user }} size={64} />
+      <div>
+        <FilePicker photo />
+        {D.profile?.photo && (
+          <button
+            type="button"
+            onClick={() => act("removePhoto", {}, () => {})}
+          >
+            Retirar foto
+          </button>
+        )}
+        <small>JPG, PNG ou WebP · até 3 MB</small>
+      </div>
+    </div>
+  );
+}
+function Clip({ item, edit, index }) {
+  const src = useAsset(item);
+  return (
+    <div className="clipItem">
+      {src ? (
+        <video
+          playsInline
+          preload="metadata"
+          controls
+          onPlay={(e) =>
+            document.querySelectorAll("video").forEach((v) => {
+              if (v !== e.target) v.pause();
+            })
+          }
+          src={src + "#t=0.1"}
+        />
+      ) : (
+        <div className="lostClip">Vídeo indisponível</div>
+      )}
+      <b>{item.title}</b>
+      {edit && (
+        <div>
+          {index > 0 ? (
+            <button
+              title="Mover para primeiro"
+              onClick={() => act("pinClip", { id: item.id }, () => {})}
+            >
+              Destacar
+            </button>
+          ) : (
+            <small>Principal</small>
+          )}
+          <button
+            onClick={() => {
+              if (confirm("Retirar este vídeo do portfólio?"))
+                act("removeClip", { id: item.id }, () => {});
+            }}
+          >
+            Retirar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+function Highlights({ p, edit = false }) {
+  const clips = p.clips || [];
+  if (!edit && !clips.length) return null;
+  return (
+    <div className="highlightArea">
+      <div className="folioLine">
+        <h2>Vídeos em destaque</h2>
+        {edit && clips.length < maxClips && <FilePicker />}
+      </div>
+      {edit && (
+        <small>
+          Até seis vídeos em MP4 ou WebM · 45 MB por vídeo.{" "}
+          {demoRole
+            ? "Na demo, os arquivos ficam neste navegador até você sair da demo."
+            : "Retirar um arquivo do perfil desativa o acesso, mas mantém o arquivo armazenado."}
+        </small>
+      )}
+      {clips.length ? (
+        <div className="clipGrid">
+          {clips.map((item, i) => (
+            <Clip key={item.id} item={item} index={i} edit={edit} />
+          ))}
+        </div>
+      ) : (
+        <p className="folioEmpty">
+          Mostre seu melhor cover, uma trend ou um vídeo que você produziu para
+          um lançamento.
+        </p>
+      )}
+    </div>
+  );
+}
+const engagement = (x) =>
+  x.views ? fmt((100 * (x.likes + x.comments)) / x.views) + "%" : "—";
+function ResultRow({ x, edit = false }) {
+  const chosen = D.profile?.featured?.includes(x.id);
+  return (
+    <div className="caseRow">
+      <div>
+        <b>{x.title}</b>
+        <small>
+          {x.artist} · {x.type} · {date(x.at)}
+        </small>
+      </div>
+      <div>
+        <b>{x.views == null ? "—" : fmt(x.views)}</b>
+        <small>Views</small>
+      </div>
+      <div>
+        <b>{engagement(x)}</b>
+        <small>Engajamento</small>
+      </div>
+      {edit && (
+        <>
+          <div>
+            <b>{money(x.amount)}</b>
+            <small>Cachê</small>
+          </div>
+          <button
+            aria-label={"Destacar " + x.title}
+            title={
+              chosen ? "Retirar do marketplace" : "Destacar no marketplace"
+            }
+            aria-pressed={!!chosen}
+            onClick={() =>
+              act("feature", { id: x.id, enabled: !chosen }, () => {})
+            }
+          >
+            <Bookmark size={19} fill={chosen ? "currentColor" : "none"} />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+function WorkCredits({ p, edit = false }) {
+  const [editing, change] = state(false);
+  if (!edit && !p.credits?.length) return null;
+  return (
+    <div>
+      <div className="folioLine">
+        <h2>Artistas e marcas</h2>
+        {edit && (
+          <button className="outline" onClick={() => change(!editing)}>
+            {editing ? "Cancelar" : "Editar parcerias"}
+          </button>
+        )}
+      </div>
+      <small>Trabalhos informados pelo criador</small>
+      {editing ? (
+        <Form submit={(b) => act("credits", b, () => change(false))}>
+          <F
+            optional
+            name="credits"
+            type="textarea"
+            rows={4}
+            title="Um artista ou marca por linha"
+            value={p.credits?.join("\n")}
+          />
+          <button className="primary">Salvar parcerias</button>
+        </Form>
+      ) : (
+        <div className="pills">
+          {p.credits?.length
+            ? p.credits.map((n) => <span key={n}>{n}</span>)
+            : "Adicione os nomes de quem já trabalhou com você."}
+        </div>
+      )}
+    </div>
+  );
+}
+function PortfolioPreview({ p }) {
+  return (
+    <div className="previewWork">
+      <Highlights p={p} />
+      {!!p.results?.length && (
+        <div>
+          <h2>Campanhas na Louder</h2>
+          {p.results.map((x) => (
+            <ResultRow key={x.id} x={x} />
+          ))}
+        </div>
+      )}
+      <WorkCredits p={p} />
+    </div>
+  );
+}
+function CreatorPortfolio() {
+  const p = D.profile || { name: D.user },
+    [rows, set] = state([]),
+    [period, choose] = state(0),
+    [metric, pick] = state("views"),
+    [error, fail] = state(false),
+    [since, start] = state(""),
+    [until, end] = state("");
+  effect(() => {
+    api("career")
+      .then(set)
+      .catch(() => fail(true));
+  }, []);
+  const visible = rows.filter((x) =>
+    period === -1
+      ? (!since || x.at >= stamp(since + "T00:00")) &&
+        (!until || x.at < stamp(until + "T00:00") + day)
+      : !period || x.at >= Date.now() - period * day,
+  );
+  const total = (key) => sum(visible, (x) => x[key] || 0);
+  const cards = [
+    ["amount", "Cachês apurados", money(total("amount"))],
+    ["views", "Visualizações", fmt(total("views"))],
+    [
+      "eng",
+      "Engajamento",
+      engagement({
+        views: total("views"),
+        likes: total("likes"),
+        comments: total("comments"),
+      }),
+    ],
+    ["likes", "Curtidas", fmt(total("likes"))],
+  ];
+  const points = visible
+    .slice()
+    .reverse()
+    .map((x) => ({
+      x,
+      n:
+        metric === "eng"
+          ? x.views
+            ? (100 * (x.likes + x.comments)) / x.views
+            : 0
+          : x[metric] || 0,
+    }));
+  const max = points.reduce((v, x) => Math.max(v, x.n), 1);
+  const featured = p.featured || [];
+  async function share() {
+    const url =
+      location.origin +
+      "/app/explorar?perfil=" +
+      encodeURIComponent(p.marketId);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Link copiado para equipes conectadas à Louder");
+    } catch {
+      prompt("Link para equipes conectadas à Louder", url);
+    }
+  }
+  return (
+    <div className="folio">
+      <Title title="Meu perfil">
+        <button className="outline" onClick={() => show("Perfil")}>
+          Editar perfil
+        </button>
+      </Title>
+      <section className="folioHero">
+        <Avatar p={p} size={88} />
+        <div>
+          <h2>{p.name}</h2>
+          <small>
+            {[p.handle, p.mode, p.city].filter(Boolean).join(" · ")}
+          </small>
+          {p.bio && <p>{p.bio}</p>}
+          <div className="pills">
+            {D.styles?.map((g) => (
+              <span key={g}>{g}</span>
+            ))}
+          </div>
+          <ProfileLinks p={p} />
+        </div>
+        <div className="folioTools">
+          <FilePicker photo />
+          {p.visible && p.marketId && !demoRole && (
+            <button className="outline" onClick={share}>
+              Copiar link
+            </button>
+          )}
+          <small>
+            {p.visible ? "Visível no marketplace" : "Perfil privado"}
+          </small>
+        </div>
+      </section>
+      <section>
+        <div className="folioLine">
+          <h2>Desempenho</h2>
+          <select
+            aria-label="Período de desempenho"
+            value={period}
+            onChange={(e) => choose(+e.target.value)}
+          >
+            {[
+              [0, "Todo o período"],
+              [7, "7 dias"],
+              [30, "30 dias"],
+              [90, "90 dias"],
+              [180, "180 dias"],
+              [-1, "Personalizado"],
+            ].map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+        {period === -1 && (
+          <div className="pair">
+            <label>
+              De
+              <input
+                type="date"
+                value={since}
+                max={until}
+                onChange={(e) => start(e.target.value)}
+              />
+            </label>
+            <label>
+              Até
+              <input
+                type="date"
+                min={since}
+                value={until}
+                onChange={(e) => end(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
+        <div className="folioNumbers">
+          {cards.map(([k, n, value]) => (
+            <button key={k} aria-pressed={metric === k} onClick={() => pick(k)}>
+              <small>{n}</small>
+              <b>{value}</b>
+            </button>
+          ))}
+        </div>
+        {points.length > 0 && (
+          <div className="folioBars">
+            {points.map(({ x, n }) => (
+              <div key={x.id} title={x.title + " · " + date(x.at)}>
+                <small>
+                  {metric === "amount"
+                    ? money(n)
+                    : metric === "eng"
+                      ? engagement(x)
+                      : x[metric] != null
+                        ? fmt(n)
+                        : "—"}
+                </small>
+                <i style={{ height: Math.max(2, (n * 85) / max) }} />
+                <small>{x.title}</small>
+              </div>
+            ))}
+          </div>
+        )}
+        <small>
+          Por vídeo aprovado, em ordem de publicação. Engajamento = (curtidas +
+          comentários) ÷ visualizações. Seus cachês ficam privados.
+        </small>
+      </section>
+      <section>
+        <Highlights p={p} edit />
+      </section>
+      <section>
+        <div className="folioLine">
+          <h2>Resultados das campanhas</h2>
+          <small>{featured.length} em destaque</small>
+        </div>
+        <small>
+          Use o marcador para mostrar a campanha no marketplace quando seu
+          perfil estiver visível. O filtro de período também vale para esta
+          lista.
+        </small>
+        {visible.length ? (
+          visible.map((x) => <ResultRow key={x.id} x={x} edit />)
+        ) : (
+          <p className="folioEmpty">
+            {error
+              ? "Não foi possível carregar os resultados."
+              : "Nenhuma entrega aprovada neste período."}
+          </p>
+        )}
+      </section>
+      <section>
+        <WorkCredits p={p} edit />
+      </section>
+      <section>
+        <div className="folioLine">
+          <h2>Redes e portfólio</h2>
+          <button className="outline" onClick={() => go("/preferencias")}>
+            Editar redes
+          </button>
+        </div>
+        <ProfileLinks p={p} />
+      </section>
+      <div className="folioLine">
+        <button onClick={() => go("/configuracoes")}>Configurações</button>
+        <button onClick={() => show("Conta")}>Minha conta</button>
+        <button onClick={() => show("Ajuda")}>Ajuda</button>
+      </div>
+    </div>
+  );
+}
+
 function Showcase() {
   const [busy, set] = state(false),
     media = D.profile?.showcase;
@@ -1003,6 +1533,8 @@ function Showcase() {
   );
 }
 function Portrait({ p, full = false }) {
+  const photo = useAsset(p.photo);
+  if (!p.media && photo) return <img src={photo} alt="" />;
   if (p.media)
     return p.media.video ? (
       <video
@@ -1071,8 +1603,12 @@ function PersonDialog({ p, close, choices, send }) {
           <small>
             {p.mode} · {p.network}
           </small>
+          {p.photo && <Avatar p={p} size={54} />}
           <h2>{p.name}</h2>
-          <span>{p.handle}</span>
+          <span>
+            {p.handle} {p.city}
+          </span>
+          {p.bio && <p>{p.bio}</p>}
           <div className="pills">
             {p.styles.map((g) => (
               <span key={g}>{g}</span>
@@ -1091,6 +1627,7 @@ function PersonDialog({ p, close, choices, send }) {
           </div>
           <small>Dados dos vídeos com métricas registradas na Louder.</small>
           <ProfileLinks p={p} />
+          <PortfolioPreview p={p} />
           {choices.length ? (
             <Form
               submit={(b) => send({ ...b, action: "invite", person: p.id })}
@@ -1314,7 +1851,7 @@ function ProfileLinks({ p }) {
           {n} ↗
         </a>
       ))}
-      {p.portfolio && (
+      {/^https:\/\//i.test(p.portfolio || "") && (
         <a target="_blank" rel="noreferrer" href={p.portfolio}>
           Portfólio ↗
         </a>
@@ -1328,7 +1865,7 @@ function Discovery() {
     [tag, filter] = state(""),
     [text, search] = state(""),
     [sort, order] = state(T ? "views" : "match"),
-    [expanded, expand] = state(""),
+    [expanded, expand] = state(q.perfil || ""),
     [error, fail] = state("");
   const load = () =>
     api("market")
@@ -2146,7 +2683,7 @@ function App() {
               <button
                 key={p}
                 className={page === p ? "blue" : ""}
-                onClick={() => (p === "perfil" ? show("Perfil") : go("/" + p))}
+                onClick={() => go("/" + p)}
               >
                 <Icon />
                 {t}
@@ -3672,7 +4209,7 @@ function Work({ i, compact }) {
               className="account"
               onClick={() => show("Conta")}
             >
-              <Avatar p={{ name: D.profile?.name || D.user }} />
+              <Avatar p={D.profile || { name: D.user }} />
               {D.profile?.name || D.user}
               <ChevronDown size={14} />
             </button>
@@ -4395,54 +4932,53 @@ function F({ title, name, type = "text", value, optional, options, ...props }) {
   );
 }
 function IdentityFields({ kind, business, trial = false }) {
+  const creator = kind === "creator";
   return (
     <>
-      {" "}
       <F name="user" title="Seu nome" />
-      {kind === "creator" ? (
+      {!creator && (
+        <F
+          name="name"
+          key={business}
+          title={
+            business === "brand"
+              ? "Nome da marca"
+              : business === "solo"
+                ? "Nome artístico"
+                : "Nome do escritório ou produtora"
+          }
+        />
+      )}
+      <div className="signupSocial">
+        <b>Redes sociais</b>
+        <small>
+          Informe ao menos um @ ou link. A primeira rede preenchida na lista
+          será a principal.
+        </small>
+        {Object.keys(networks).map((n) => (
+          <F key={n} title={n} placeholder="@seuperfil" optional name={n} />
+        ))}
+        {!creator && business === "solo" && (
+          <small>
+            {trial
+              ? "A verificação do perfil principal será simulada."
+              : "Vamos verificar o perfil principal antes de liberar os convites e as candidaturas."}
+          </small>
+        )}
+      </div>
+      {creator && (
         <>
-          <F name="handle" title="Seu @ nas redes" placeholder="@seuperfil" />
-          <F
-            name="network"
-            title="Rede principal"
-            options={["Instagram", "TikTok", "YouTube"]}
-          />
           <F type="checkbox" name="adult" title="Tenho 18 anos ou mais" />
-        </>
-      ) : (
-        <>
           <F
-            name="name"
-            key={business}
+            type="checkbox"
+            name="visible"
+            optional
             title={
-              business === "brand"
-                ? "Nome da marca"
-                : business === "solo"
-                  ? "Nome artístico"
-                  : "Nome do escritório ou produtora"
+              trial
+                ? "Mostrar meu perfil no marketplace desta demo"
+                : "Exibir meu perfil, redes e métricas no marketplace. A equipe da campanha recebe meu e-mail ao enviar um convite."
             }
           />
-          {business === "solo" && (
-            <>
-              <F
-                name="url"
-                type="url"
-                title="Link do seu perfil oficial"
-                placeholder="https://…"
-              />
-              {trial ? (
-                <small>
-                  Use um link de exemplo, como https://instagram.com/seuartista.
-                  A verificação será simulada.
-                </small>
-              ) : (
-                <small>
-                  Vamos verificar o vínculo antes de liberar os convites e as
-                  candidaturas.
-                </small>
-              )}
-            </>
-          )}
         </>
       )}
     </>
@@ -4456,14 +4992,13 @@ function DemoOnboarding() {
     [error, warn] = state("");
   const creator = kind === "creator";
   const steps = creator
-    ? ["role", "profile", "styles", "social"]
-    : ["role", "business", "profile", "styles", "social"];
+    ? ["role", "profile", "styles"]
+    : ["role", "business", "profile", "styles"];
   const headers = {
     role: "Como você quer usar a Louder?",
     business: "Quem você representa?",
     profile: "Crie seu perfil",
     styles: "Qual é o seu som?",
-    social: "Suas redes sociais",
   };
   const descriptions = {
     role: "Teste o cadastro com dados de exemplo, sem precisar de e-mail.",
@@ -4474,8 +5009,6 @@ function DemoOnboarding() {
     styles: creator
       ? "Escolha até três estilos para encontrar campanhas que combinam com você."
       : "Escolha até três estilos para encontrar criadores para suas campanhas.",
-    social:
-      "Adicione os perfis que quiser testar. Você também pode continuar sem preencher.",
   };
   function change(next) {
     warn("");
@@ -4527,28 +5060,22 @@ function DemoOnboarding() {
         ".demoIdentity input,.demoIdentity select",
       )) {
         if (!input.reportValidity()) return;
-        if (input.name === "url") {
-          const u = new URL(input.value);
-          if (u.protocol !== "https:" || u.username || u.password) {
-            warn("Use um link HTTPS válido para seu perfil oficial.");
-            input.focus();
-            return;
-          }
-        }
         if (input.required && !input.value.trim()) {
           warn("Preencha os campos do perfil.");
           input.focus();
           return;
         }
       }
+      try {
+        signupSocial(Object.fromEntries(new FormData(form)));
+      } catch (err) {
+        warn(err.message);
+        return;
+      }
       change("styles");
       return;
     }
-    if (page === "styles") {
-      change("social");
-      return;
-    }
-    if (page !== "social") return;
+    if (page !== "styles") return;
     lock(true);
     try {
       const { startDemo } = await import("./demo.mjs");
@@ -4618,14 +5145,12 @@ function DemoOnboarding() {
         <div hidden={page !== "styles"}>
           <Genres />
         </div>
-        <div hidden={page !== "social"}>
-          <Networks creator={creator} trial />
-        </div>
+
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={busy} className="primary">
           {busy
             ? "Preparando painel…"
-            : page === "social"
+            : page === "styles"
               ? "Entrar no painel"
               : "Continuar"}
           <ArrowRight size={17} />
@@ -4762,7 +5287,7 @@ function Login() {
           >
             <IdentityFields kind={kind} business={business} />
             <Genres key={"styles-" + kind} />
-            <Networks creator={kind === "creator"} />
+
             <button className="primary">
               {kind === "creator"
                 ? "Criar perfil"
@@ -6460,6 +6985,7 @@ function AccountPage({ settings }) {
         </button>
       </div>
     );
+  if (!T) return <CreatorPortfolio />;
   const links = [
     [AtSign, "Estilos e redes sociais", () => go("/preferencias")],
     [UserRound, "Perfil e privacidade", () => show("Perfil")],
@@ -6473,7 +6999,7 @@ function AccountPage({ settings }) {
       <p className="lead">{D.name}</p>
       <div className="between">
         <div className="line">
-          <Avatar p={{ name: D.profile?.name || D.user }} size={52} />
+          <Avatar p={D.profile || { name: D.user }} size={52} />
           <div>
             <h2>{D.profile?.name || D.user}</h2>
             <small>{D.email}</small>
@@ -6809,6 +7335,7 @@ function Modal() {
           </>
         ) : (
           <>
+            <PhotoSettings />
             <button className="outline" onClick={() => show("Conta")}>
               Minha conta
             </button>
@@ -6841,6 +7368,22 @@ function Modal() {
                     visible={D.profile?.visible}
                   />
                   <F title="Nome" name="name" value={D.profile?.name} />
+                  <F
+                    title="Cidade"
+                    name="city"
+                    value={D.profile?.city}
+                    optional
+                    maxLength={80}
+                  />
+                  <F
+                    title="Sobre mim"
+                    type="textarea"
+                    name="bio"
+                    value={D.profile?.bio}
+                    optional
+                    maxLength={350}
+                    placeholder="Que tipo de conteúdo musical você cria?"
+                  />
                   <F title="Perfil" name="handle" value={D.profile?.handle} />
                   <F title="Rede" name="network" value={D.profile?.network} />
                   <F

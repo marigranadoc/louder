@@ -158,6 +158,7 @@ test("Fluxos complementares", async (t) => {
       await p.getByRole("button", { name: "Produtor", exact: true }).click();
       await p.getByText("Vários artistas", { exact: true }).click();
       await field("user").fill("Equipe QA");
+      await field("Instagram").fill("@equipe");
       await field("name").fill("Escritório QA");
       await p.getByText("Criar escritório").click();
       await p.locator("aside .office").waitFor();
@@ -499,6 +500,9 @@ test("Fluxos complementares", async (t) => {
       await p.goto(base + "/entrar");
       await p.getByText("Explorar como criador").click();
       await p.locator("footer").getByText("Perfil").click();
+      await p
+        .getByRole("button", { name: "Editar perfil", exact: true })
+        .click();
       for (const [k, v] of Object.entries({
         name: "Nome QA",
         handle: "@criadorqa",

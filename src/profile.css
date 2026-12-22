@@ -1,0 +1,324 @@
+.signupSocial {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  text-align: left;
+}
+.signupSocial small,
+.pictureSettings small {
+  color: #656565;
+  display: block;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.folio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  max-width: 1100px;
+  margin: auto;
+  padding-bottom: 55px;
+}
+.folio > section {
+  background: #fff;
+  border-radius: 20px;
+  border: 1px solid #e7e7e7;
+  padding: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.folio h2,
+.previewWork h2 {
+  font-size: 20px;
+  letter-spacing: -0.65px;
+  margin: 0 0 10px;
+}
+.folio small,
+.previewWork small {
+  display: block;
+  color: #686868;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.folio .folioHero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 22px;
+  align-items: center;
+  background: linear-gradient(115deg, #fff3eb, #fff 60%);
+}
+.folioHero h2 {
+  font-size: 28px;
+  letter-spacing: -1px;
+}
+.folioTools {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+.folioHero p,
+.personBody p {
+  white-space: pre-line;
+  margin: 10px 0;
+  font-size: 14px;
+}
+.profilePhoto {
+  object-fit: cover;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.folioLine,
+.pictureSettings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 13px;
+}
+.pictureSettings {
+  justify-content: flex-start;
+  gap: 16px;
+}
+.pictureSettings button {
+  font-size: 13px;
+  padding: 9px;
+}
+.pictureSettings small {
+  margin-top: 5px;
+}
+.folioLine h2 {
+  margin: 0;
+}
+.folioLine select {
+  width: auto;
+  max-width: 100%;
+  font-size: 13px;
+  background: #fafafa;
+  border: 1px solid #eee;
+  border-radius: 10px;
+  padding: 10px;
+}
+.folioNumbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.folioNumbers button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 6px;
+  padding: 16px;
+  background: #f7f7f7;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  text-align: left;
+}
+.folioNumbers b {
+  font-size: clamp(17px, 2vw, 25px);
+  letter-spacing: -0.7px;
+}
+.folioNumbers button[aria-pressed="true"] {
+  border-color: #ff9b61;
+  background: #fff4ec;
+  color: #ab4000;
+}
+.folioBars {
+  display: flex;
+  align-items: end;
+  gap: 14px;
+  padding: 12px 0;
+  overflow: auto;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 35px,
+    #eee 36px
+  );
+  margin: 14px 0;
+}
+.folioBars > div {
+  display: grid;
+  flex: 1;
+  min-width: 96px;
+  gap: 6px;
+  text-align: center;
+  justify-items: center;
+}
+.folioBars i {
+  width: min(65%, 95px);
+  background: linear-gradient(#fa630b, #ffaf82);
+  border-radius: 7px 7px 2px 2px;
+}
+.folioBars small {
+  font-size: 12px;
+}
+.clipGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.clipItem {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.clipItem video,
+.lostClip {
+  width: 100%;
+  aspect-ratio: 9/16;
+  display: block;
+  object-fit: contain;
+  border-radius: 15px;
+  background: #161616;
+  color: white;
+}
+.clipItem > b {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clipItem > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.clipItem button {
+  font-size: 13px;
+  color: #555;
+}
+.caseRow {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) 32px;
+  border-top: 1px solid #eee;
+  margin-top: 14px;
+  padding: 15px 0 3px;
+}
+.caseRow b {
+  font-weight: 600;
+  font-size: 15px;
+}
+.caseRow small {
+  margin-top: 3px;
+}
+.caseRow button[aria-pressed="true"] {
+  color: #ef5900;
+}
+.folioEmpty {
+  padding: 16px 18px;
+  background: #f9f9f9;
+  font-size: 14px;
+  color: #626262;
+  border-radius: 12px;
+  margin: 15px 0 0;
+}
+.folio .pills {
+  font-size: 14px;
+}
+.folio form {
+  margin-top: 12px;
+}
+.previewWork {
+  display: grid;
+  gap: 15px;
+  margin-top: 14px;
+}
+.previewWork:empty {
+  display: none;
+}
+.previewWork .caseRow {
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 8px;
+}
+.previewWork .caseRow small {
+  font-size: 11px;
+}
+.previewWork .clipGrid {
+  display: flex;
+  overflow: auto;
+  scroll-snap-type: x mandatory;
+}
+.previewWork .clipItem {
+  min-width: 80%;
+  scroll-snap-align: start;
+}
+.personView:has(.previewWork:not(:empty)) .portrait {
+  position: sticky;
+  top: 0;
+  height: min(80vh, 560px);
+}
+.folio input[hidden],
+.pictureSettings input[hidden],
+.folioTools input[hidden] {
+  display: none !important;
+}
+@media (max-width: 800px) {
+  .folio > section {
+    padding: 16px;
+  }
+  .folio .folioHero {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .folioHero .avatar {
+    max-width: 64px;
+    max-height: 64px;
+  }
+  .folioTools {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .folioNumbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .folioNumbers button {
+    padding: 12px;
+  }
+  .folio .caseRow {
+    grid-template-columns: 1fr 1fr 1fr;
+    position: relative;
+    gap: 10px;
+  }
+  .folio .caseRow > div:first-child {
+    grid-column: 1/-1;
+    padding-right: 32px;
+  }
+  .folio .caseRow button {
+    position: absolute;
+    right: 0;
+    top: 16px;
+  }
+  .folio .caseRow small {
+    font-size: 12px;
+  }
+  .folio .caseRow b {
+    font-size: 14px;
+  }
+  .folio h2 {
+    font-size: 18px;
+  }
+  .clipGrid {
+    display: flex;
+    overflow: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .clipItem {
+    min-width: 77%;
+    scroll-snap-align: start;
+  }
+}
+@media (max-width: 650px) {
+  .personView:has(.previewWork:not(:empty)) .portrait {
+    height: 40vh;
+    position: relative;
+  }
+}

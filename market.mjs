@@ -1,3 +1,4 @@
+import { publicPortfolio } from "./portfolio.mjs";
 import { verify as check, live, stats } from "./model.mjs";
 export const genres = [
   "Sertanejo",
@@ -170,6 +171,7 @@ export function catalog(rows, s, team) {
     const { views, count } = stats(metrics.get(email) || []);
     creators.push({
       ...card(p),
+      ...publicPortfolio(p, rows, email),
       views,
       count,
       media: p.showcase
@@ -298,4 +300,16 @@ export async function marketAction(
     (x) => x.email === email && x.cid === c.id,
   );
   if (match) match.status = "Convite enviado";
+}
+export function signupSocial(b) {
+  const links = social(b),
+    network = Object.keys(links)[0];
+  check(network, "Informe pelo menos uma rede social.");
+  const url = links[network];
+  return {
+    links,
+    network,
+    url,
+    handle: "@" + url.split("/").at(-1).replace(/^@/, ""),
+  };
 }

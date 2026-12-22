@@ -1,4 +1,5 @@
-import { styles, social } from "./market.mjs";
+import { updatePortfolio } from "./portfolio.mjs";
+import { styles, social, signupSocial } from "./market.mjs";
 import {
   day,
   cost,
@@ -85,6 +86,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     const creator = role === "creator";
     if (creator) check(b.adult, "Confirme que você tem 18 anos ou mais.");
     const user = str(b.user);
+    const { links, network, url, handle } = signupSocial(b);
     const solo = role === "artist" && b.solo === true;
     const artists = [];
     if (solo) {
@@ -94,7 +96,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
         name: str(b.name),
         styles: tags,
         genre: tags.join(", "),
-        url: link(b.url),
+        url,
         verified: false,
       };
       artists.push(artist);
@@ -115,7 +117,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     }
     return {
       styles: styles(b.styles),
-      social: social(b),
+      social: links,
       accountEmail: s.email,
       role,
       ...(creator
@@ -123,10 +125,10 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
             profiles: {
               [s.email]: {
                 name: user,
-                handle: str(b.handle),
-                network: str(b.network),
+                handle,
+                network,
                 styles: styles(b.styles),
-                social: social(b),
+                social: links,
                 visible: !!b.visible,
                 marketId: uuid(),
                 mode: "UGC",
@@ -237,6 +239,17 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     c.listed = !!b.listed;
     return o;
   }
+  if (
+    ["feature", "credits", "removePhoto", "removeClip", "pinClip"].includes(a)
+  ) {
+    const profile = o.profiles?.[s.email];
+    check(
+      profile && (!team || a === "removePhoto"),
+      "Complete o seu perfil primeiro.",
+    );
+    updatePortfolio(profile, b);
+    return o;
+  }
   if (a === "profile") {
     check(b.adult);
     o.profiles ??= {};
@@ -251,6 +264,12 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       handle: str(b.handle),
       network: str(b.network),
       mode: str(b.mode),
+      bio: String(b.bio ?? previous.bio ?? "")
+        .trim()
+        .slice(0, 350),
+      city: String(b.city ?? previous.city ?? "")
+        .trim()
+        .slice(0, 80),
       portfolio: b.portfolio,
     };
     return o;
