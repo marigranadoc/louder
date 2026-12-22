@@ -137,6 +137,35 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       who,
       text + "\n" + base + "/convite/" + s.org + "/" + x.id,
     );
+  if (a === "message" || a === "readChat") {
+    check(
+      i && i.state === "Aceito" && (team || i.email === s.email),
+      "A conversa só está disponível em parcerias aceitas.",
+    );
+    const side = team ? "team" : "creator";
+    if (a === "message") {
+      const text = str(b.text);
+      check(text.length <= 2000, "Use até 2.000 caracteres.");
+      i.messages ??= [];
+      i.messages.push({
+        id: uuid(),
+        side,
+        name: team
+          ? owner
+            ? o.user
+            : "Equipe"
+          : o.profiles?.[s.email]?.name || i.name,
+        at: now,
+        text,
+      });
+    } else {
+      const pos = (i.messages || []).findIndex((m) => m.id === b.last);
+      check(pos >= 0);
+      i.seen ??= {};
+      i.seen[side] = Math.max(i.seen[side] || 0, pos + 1);
+    }
+    return o;
+  }
   o.events.push({ a, id, at: now, user: s.email });
   if (a === "profile") {
     check(b.adult);
@@ -432,6 +461,54 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     return o;
   }
   check(team);
+  if (a === "saveTrack" || a === "saveBrief") {
+    const tracks = a === "saveTrack";
+    const list = tracks ? (o.tracks ??= []) : (o.briefs ??= []);
+    const prev = list.find((x) => x.id === id);
+    check(!id || prev, "Registro indisponível.");
+    const v = { id: prev?.id || uuid(), name: str(b.name), updated: now };
+    if (tracks) {
+      check(
+        o.artists.some((x) => x.id === b.artist),
+        "Selecione o artista.",
+      );
+      v.artist = b.artist;
+      v.version = str(b.version);
+      v.official = b.official ? link(b.official) : "";
+      v.from = int(Number(b.from));
+      v.to = int(Number(b.to));
+      check(v.to > v.from, "Confira o trecho.");
+      if (b.audio) {
+        if (o.demo && b.audio === "/demo.mp3") {
+          v.audio = b.audio;
+          check(v.to <= 60);
+        } else {
+          v.audio = await file(b.audio, "audio");
+          check(
+            v.to <=
+              (
+                await get(
+                  "select duration from audio where id=?",
+                  v.audio.slice(10),
+                )
+              )?.duration,
+            "O trecho termina depois do áudio.",
+          );
+        }
+      }
+    } else {
+      check(["Reel", "TikTok", "UGC"].includes(b.type));
+      Object.assign(v, {
+        rules: str(b.rules),
+        rights: str(b.rights),
+        goal: str(b.goal),
+        type: b.type,
+      });
+    }
+    if (prev) Object.assign(prev, v);
+    else list.unshift(v);
+    return o;
+  }
   if (a === "member") {
     check(owner && !o.demo);
     o.members.push(email(b.email));
@@ -512,7 +589,12 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       "slots",
     ])
       v[k] = int(b[k] || 0);
-    v.audio = b.audio ? await file(b.audio, "audio") : null;
+    v.audio =
+      o.demo && b.audio === "/demo.mp3"
+        ? b.audio
+        : b.audio
+          ? await file(b.audio, "audio")
+          : null;
     v.cover = b.cover ? await file(b.cover, "image") : null;
     v.preview = !!b.preview;
     v.licenseDays = int(b.licenseDays || 30, 1);
@@ -526,12 +608,14 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           v.audio &&
           v.to > v.from &&
           v.to <=
-            (
-              await get(
-                "select duration from audio where id=?",
-                v.audio.slice(10),
-              )
-            )?.duration,
+            (o.demo && v.audio === "/demo.mp3"
+              ? 60
+              : (
+                  await get(
+                    "select duration from audio where id=?",
+                    v.audio.slice(10),
+                  )
+                )?.duration),
         "Confira o áudio, o trecho e a autorização.",
       );
       check(

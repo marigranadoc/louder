@@ -228,6 +228,8 @@ app.get("/api/state", (req, res) => {
     demo: o.demo,
     name: o.name,
     user: owner ? o.user : s.email.split("@")[0],
+    tracks: team ? o.tracks || [] : [],
+    briefs: team ? o.briefs || [] : [],
     contacts: team ? o.contacts : [],
     artists: team
       ? o.artists

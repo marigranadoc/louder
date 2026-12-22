@@ -83,10 +83,38 @@ test("API • isolamento, última vaga, revogação, revisão concorrente e cont
   let a = d.campaigns[0],
     c = d.campaigns[1];
   let inv = d.items.find((i) => i.state === "Convite");
+  assert.ok((await action("message", inv, { text: "Antes do aceite" })).error);
+  const thread = d.items.find(
+    (x) => x.state === "Aceito" && x.email === d.contacts[0].email,
+  );
+  assert.ok((await action("message", thread, { text: "Vamos gravar?" })).ok);
+  const track = {
+    artist: d.artists[0].id,
+    name: "Canção",
+    version: "Original",
+    from: 0,
+    to: 12,
+    audio: "/demo.mp3",
+  };
+  assert.ok((await action("saveTrack", {}, track)).ok);
   await action("revoke", inv);
   assert.ok((await req("preview/" + org + "/" + inv.id)).error);
   await req("login", { action: "switch", org, id: "p0" });
   let mine = await req("state");
+  const received = mine.items.find((x) => x.id === thread.id);
+  assert.equal(received.rev, thread.rev);
+  const msg = received.messages.at(-1);
+  assert.equal(msg.text, "Vamos gravar?");
+  assert.equal(msg.side, "team");
+  assert.ok((await action("readChat", thread, { last: msg.id })).ok);
+  assert.ok((await action("message", thread, { text: "   " })).error);
+  assert.ok((await action("message", thread, { text: "Sim" })).ok);
+  const other = d.items.find(
+    (x) => x.state === "Aceito" && x.email !== mine.email,
+  );
+  assert.ok((await action("message", other, { text: "oi" })).error);
+  assert.ok((await action("saveTrack", {}, track)).error);
+  assert.ok(!mine.tracks?.length);
   assert.ok(mine.items.every((i) => i.email === mine.email));
   assert.ok(mine.campaigns.every((c) => !c.budget));
   assert.ok((await action("phase", a, { phase: "Pausada" })).error);

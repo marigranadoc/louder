@@ -56,6 +56,7 @@ import "@fontsource-variable/inter";
 import "./style.css";
 import "./system.css";
 import "./flare.css";
+import "./spaces.css";
 import {
   LayoutGrid,
   List as RowsIcon,
@@ -440,6 +441,9 @@ function Sidebar() {
       >
         <Icon size={16} />
         <span>{title}</span>
+        {path === "mensagens" && I.filter(active).some(unread) && (
+          <b className="unreadCount">{sum(I.filter(active), unread)}</b>
+        )}
       </button>
     );
   }
@@ -475,22 +479,35 @@ function Sidebar() {
         </button>
       </div>
       <nav aria-label="Principal">
-        {link(nav[0])}
-        {link(["campanhas", "Campanhas", Search])}
-        {link(nav[2])}
-        <small>Trabalho</small>
-        {link(["campanhas?view=list", "Minhas campanhas", Megaphone])}
         {T ? (
-          link(["rede", "Minha rede", AtSign])
+          <>
+            <small>Produção</small>
+            {link(nav[0])}
+            {link(["musicas", "Músicas", Music2])}
+            {link(["briefings", "Briefings", FileText])}
+            {link(nav[1])}
+            {link(nav[4])}
+            <small>Operação</small>
+            {link(nav[3])}
+            {link(nav[2])}
+            {link(nav[5])}
+            {link(nav[6])}
+          </>
         ) : (
-          <button title="Conta" onClick={() => show("Conta")}>
-            <AtSign size={16} />
-            <span>Conta</span>
-          </button>
+          <>
+            <small>Área do criador</small>
+            {link(["", "Meu estúdio", Headphones])}
+            {link(["convites", "Convites", Inbox])}
+            {link(["campanhas?view=list", "Minhas campanhas", Music2])}
+            {link(["entregas", "Minhas entregas", Clapperboard])}
+            {link(["agenda", "Meus prazos", CalendarDays])}
+            <small>Desempenho</small>
+            {link(["caches", "Meus cachês", Wallet])}
+            {link(["resultados", "Meu alcance", ChartColumn])}
+          </>
         )}
-        {link(["entregas", "Entregas", Clapperboard])}
-        {link(["resultados", "Resultados", ChartColumn])}
-        {link(nav[6])}
+        <small>Parcerias</small>
+        {link(["mensagens", "Mensagens", MessageCircleMore])}
       </nav>
       {T && (
         <div className="artists">
@@ -601,6 +618,528 @@ function OverviewTabs() {
     </div>
   );
 }
+function unread(i) {
+  return (i.messages || [])
+    .slice(i.seen?.[T ? "team" : "creator"] || 0)
+    .filter((m) => m.side !== (T ? "team" : "creator")).length;
+}
+function chatLink(i) {
+  return (
+    active(i) && (
+      <button className="chatLink" onClick={() => go("/mensagens/" + i.id)}>
+        <MessageCircleMore size={17} />
+        {T ? "Conversar com " + i.name : "Conversar com a equipe"}
+        {unread(i) > 0 && <b>{unread(i)}</b>}
+      </button>
+    )
+  );
+}
+function InboxPage() {
+  const [filter, search] = state(""),
+    [busy, setBusy] = state(false),
+    [draft, write] = state(""),
+    [offline, setOffline] = state(false),
+    bottom = useRef();
+  const matches = I.filter(active).sort(
+    (a, b) => (b.messages?.at(-1)?.at || 0) - (a.messages?.at(-1)?.at || 0),
+  );
+  const selected = useRef(route[1] || matches[0]?.id);
+  const current = matches.find((i) => i.id === selected.current),
+    thread = current?.messages || [],
+    last = thread.at(-1),
+    side = T ? "team" : "creator";
+  const partner = (i) => (T ? i.name : art(camp(i))?.name || D.name);
+  const heading = (i) => camp(i).name + " · " + i.type;
+  const seen = async () => {
+    if (
+      current &&
+      unread(current) &&
+      last &&
+      document.visibilityState === "visible" &&
+      (route[1] || innerWidth > 800)
+    ) {
+      try {
+        await api("action", {
+          action: "readChat",
+          id: current.id,
+          last: last.id,
+        });
+        current.seen = { ...current.seen, [side]: thread.length };
+        draw();
+      } catch {
+        setOffline(true);
+      }
+    }
+  };
+  effect(() => {
+    if (demoRole && T && current && (route[1] || innerWidth > 800))
+      sessionStorage.setItem("louder.preview.thread", current.id);
+    bottom.current?.scrollIntoView({ block: "nearest" });
+    seen();
+  }, [current?.id, last?.id, !!route[1]]);
+  effect(() => {
+    let gone = false,
+      running = false;
+    async function checkChat() {
+      if (document.hidden || running || modal) return;
+      running = true;
+      try {
+        let fresh = await api("state");
+        if (gone) return;
+        if (fresh.org !== D.org || fresh.email !== D.email) {
+          location.reload();
+          return;
+        }
+        D.items = fresh.items;
+        I = fresh.items.filter((i) => camp(i));
+        setOffline(false);
+        draw();
+      } catch {
+        if (!gone) setOffline(true);
+      } finally {
+        running = false;
+      }
+    }
+    const interval = setInterval(checkChat, 5000);
+    const focus = () => {
+      checkChat();
+      seen();
+    };
+    window.addEventListener("focus", focus);
+    return () => {
+      gone = true;
+      clearInterval(interval);
+      window.removeEventListener("focus", focus);
+    };
+  }, [current?.id, last?.id]);
+  const send = async (e) => {
+    e.preventDefault();
+    if (!draft.trim() || busy) return;
+    setBusy(true);
+    try {
+      await api("action", {
+        action: "message",
+        id: current.id,
+        text: draft.trim(),
+      });
+      write("");
+      await refresh();
+      draw();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Title title="Mensagens" />
+      <p className="lead">Cada parceria aceita tem uma conversa própria.</p>
+      {!matches.length ? (
+        <Empty>As conversas aparecem aqui após o aceite de uma proposta.</Empty>
+      ) : (
+        <div className={"talk " + (route[1] ? "threadOpen" : "")}>
+          <div className="threadList">
+            <input
+              type="search"
+              aria-label="Buscar conversa"
+              placeholder="Buscar nome ou faixa"
+              value={filter}
+              onChange={(e) => search(e.target.value)}
+            />
+            {matches
+              .filter((i) =>
+                normal(partner(i) + " " + heading(i)).includes(normal(filter)),
+              )
+              .map((i) => (
+                <button
+                  key={i.id}
+                  className={current === i ? "chosen" : ""}
+                  onClick={() => go("/mensagens/" + i.id)}
+                >
+                  <Avatar p={T ? i : art(camp(i)) || { name: D.name }} />
+                  <span>
+                    <strong>{partner(i)}</strong>
+                    <small>{heading(i)}</small>
+                    <small>
+                      {i.messages?.at(-1)?.text || "Iniciar conversa"}
+                    </small>
+                  </span>
+                  {unread(i) > 0 && <b>{unread(i)}</b>}
+                </button>
+              ))}
+          </div>
+          {current ? (
+            <div className="threadBody">
+              <div className="threadHead">
+                <button
+                  aria-label="Todas as conversas"
+                  onClick={() => go("/mensagens")}
+                >
+                  <ArrowLeft />
+                </button>
+                <div className="grow">
+                  <b>{partner(current)}</b>
+                  <small>{heading(current)}</small>
+                </div>
+                <button
+                  className="outline"
+                  onClick={() =>
+                    T ? show("Entrega", current) : go("/convite/" + current.id)
+                  }
+                >
+                  Ver entrega
+                </button>
+              </div>
+              <div className="chatLog" role="log">
+                {!thread.length && (
+                  <p>
+                    Combine o roteiro, o trecho ou os detalhes da gravação por
+                    aqui.
+                  </p>
+                )}
+                {thread.map((m) => (
+                  <div className={m.side === side ? "mine" : ""} key={m.id}>
+                    <small>
+                      {m.name} · {time(m.at)}
+                    </small>
+                    <p>{m.text}</p>
+                  </div>
+                ))}
+                <div ref={bottom} />
+              </div>
+              {offline && <small>Conexão instável. Tentando atualizar…</small>}
+              <form className="sendBox" onSubmit={send}>
+                <input
+                  autoComplete="off"
+                  aria-label="Mensagem"
+                  placeholder="Escreva uma mensagem"
+                  maxLength={2000}
+                  value={draft}
+                  onChange={(e) => write(e.target.value)}
+                />
+                <button
+                  className="primary"
+                  aria-label="Enviar mensagem"
+                  disabled={busy || !draft.trim()}
+                >
+                  <Send size={18} />
+                </button>
+              </form>
+            </div>
+          ) : (
+            <Empty>Selecione uma conversa disponível.</Empty>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+function CreatorDesk({ invites = false }) {
+  const requests = I.filter((i) => i.state === "Convite"),
+    work = I.filter(active).sort(
+      (a, b) => Number(due(b)) - Number(due(a)) || a.due - b.due,
+    ),
+    pick = requests[0] || work[0];
+  return (
+    <div className="desk">
+      <Title title={invites ? "Convites" : "Seu estúdio"}>
+        <button className="outline" onClick={() => go("/perfil")}>
+          <UserRound size={17} />
+          Meu perfil
+        </button>
+      </Title>
+      <p className="lead">
+        {invites
+          ? "Confira o trecho, o prazo e o cachê antes de aceitar."
+          : (D.profile?.name || D.user).split(" ")[0] +
+            ", você tem " +
+            requests.length +
+            (requests.length === 1 ? " convite e " : " convites e ") +
+            work.filter(due).length +
+            (work.filter(due).length === 1
+              ? " entrega para preparar."
+              : " entregas para preparar.")}
+      </p>
+      {pick && !invites && (
+        <div
+          className="spotlightSong"
+          style={{
+            backgroundImage:
+              'linear-gradient(90deg,#100e0be8,#15110f50),url("' +
+              (coverUrl(camp(pick)) || "/w3.jpg") +
+              '")',
+          }}
+        >
+          <small>
+            <AudioLines size={18} />{" "}
+            {active(pick) ? "EM PRODUÇÃO" : "NOVO CONVITE"} · {pick.type}
+          </small>
+          <h2>{camp(pick).name}</h2>
+          <p>
+            {art(camp(pick))?.name} · Até {date(pick.due)} · {money(pick.cap)}{" "}
+            máx.
+          </p>
+          <div className="songActions">
+            <button onClick={() => go("/convite/" + pick.id)}>
+              {active(pick) ? "Abrir entrega" : "Ver proposta"}
+              <ArrowUpRight size={17} />
+            </button>
+            {camp(pick).audio && <Player c={camp(pick)} mini />}
+          </div>
+        </div>
+      )}
+      {!invites && (
+        <div className="deskShort">
+          {[
+            [Inbox, "Convites", requests.length, "convites"],
+            [Clapperboard, "Em produção", work.filter(due).length, "entregas"],
+            [MessageCircleMore, "Não lidas", sum(work, unread), "mensagens"],
+            [
+              Wallet,
+              "A receber",
+              money(
+                sum(
+                  work.filter((i) => !i.received),
+                  (i) => i.amount || 0,
+                ),
+              ),
+              "caches",
+            ],
+          ].map(([Icon, name, value, p]) => (
+            <button key={p} onClick={() => go("/" + p)}>
+              <Icon size={19} />
+              <span>
+                {name}
+                <b>{value}</b>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <h2>{invites ? "Aguardando resposta" : "Minhas entregas"}</h2>
+      {(invites ? requests : work).map((i) => (
+        <div className="jobLine" key={i.id}>
+          <button onClick={() => go("/convite/" + i.id)}>
+            <Cover c={camp(i)} />
+            <span>
+              <b>{camp(i).name}</b>
+              <small>
+                {art(camp(i))?.name} · {i.type} · {date(i.due)}
+              </small>
+            </span>
+            <strong>{status(i)}</strong>
+            <ChevronRight size={18} />
+          </button>
+          {active(i) && (
+            <button
+              aria-label={"Chat de " + camp(i).name}
+              onClick={() => go("/mensagens/" + i.id)}
+            >
+              <MessageCircleMore size={19} />
+              {unread(i) > 0 && <b>{unread(i)}</b>}
+            </button>
+          )}
+        </div>
+      ))}
+      {!(invites ? requests : work).length && (
+        <Empty>
+          {invites
+            ? "Nenhum convite pendente."
+            : "Quando você aceitar um convite, a entrega aparecerá aqui."}
+        </Empty>
+      )}
+    </div>
+  );
+}
+function LibraryPage({ tracks }) {
+  const [query, search] = state(""),
+    list = (tracks ? D.tracks : D.briefs) || [],
+    records = list.filter((x) => !tracks || !artist || x.artist === artist);
+  const visible = records.filter((x) =>
+    normal(x.name + " " + (art(x)?.name || "")).includes(normal(query)),
+  );
+  const add = (x = {}) =>
+    !A.length && tracks
+      ? show("Cadastrar artista")
+      : show(tracks ? "Faixa" : "Modelo de briefing", x);
+  const apply = (x) => {
+    if (!A.length) return show("Cadastrar artista");
+    const { id, updated, ...v } = x;
+    if (!tracks) delete v.name;
+    show("Nova campanha", v);
+  };
+  return (
+    <>
+      <Title title={tracks ? "Músicas" : "Briefings"}>
+        <button className="primary" onClick={() => add()}>
+          <Plus />
+          {tracks ? "Nova faixa" : "Novo briefing"}
+        </button>
+      </Title>
+      <p className="lead">
+        {tracks
+          ? "Organize os áudios, links oficiais e trechos de cada lançamento."
+          : "Guarde modelos para novas campanhas. Propostas já enviadas mantêm as condições originais."}
+      </p>
+      <input
+        aria-label="Buscar na biblioteca"
+        className="libSearch"
+        type="search"
+        placeholder={tracks ? "Buscar música ou artista" : "Buscar briefing"}
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      {!!visible.length && (
+        <h2 className="libHeading">
+          {tracks ? "Faixas salvas" : "Modelos salvos"}
+        </h2>
+      )}
+      <div className="libraryGrid">
+        {visible.map((x) => (
+          <div className="libEntry" key={x.id}>
+            <small>{tracks ? art(x)?.name : x.type}</small>
+            <h2>{x.name}</h2>
+            {tracks ? (
+              <>
+                <p>
+                  {x.version} · {x.from}s a {x.to}s
+                </p>
+                {x.audio && <Player c={x} mini />}
+              </>
+            ) : (
+              <p>{x.rules}</p>
+            )}
+            <div>
+              <button className="outline" onClick={() => add(x)}>
+                Editar
+              </button>
+              <button className="primary" onClick={() => apply(x)}>
+                Usar em campanha
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <h2 className="libHeading">Nas campanhas</h2>
+      {C.filter((c) =>
+        normal(c.name + " " + (art(c)?.name || "")).includes(normal(query)),
+      ).map((c) => (
+        <div key={c.id} className="libRow">
+          <button onClick={() => go("/campanhas/" + c.id)}>
+            <Cover c={c} />
+            <span>
+              <b>{c.name}</b>
+              <small>
+                {art(c)?.name} · {tracks ? c.version : c.type}
+              </small>
+            </span>
+          </button>
+          {tracks ? (
+            c.audio && <Player c={c} mini />
+          ) : (
+            <p>{c.rules || "Sem orientações"}</p>
+          )}
+          <button
+            className="outline"
+            onClick={() => add({ ...c, id: undefined })}
+          >
+            {tracks ? "Salvar faixa" : "Criar modelo"}
+          </button>
+        </div>
+      ))}
+      {!C.length && !visible.length && (
+        <Empty>Adicione o primeiro item para começar.</Empty>
+      )}
+    </>
+  );
+}
+function LibraryEditor({ tracks, x }) {
+  return (
+    <Form
+      submit={async (b) => {
+        if (tracks) {
+          b.audio = b.audio?.size
+            ? await upload(b.audio)
+            : x.audio || (D.demo ? "/demo.mp3" : null);
+        }
+        await act(tracks ? "saveTrack" : "saveBrief", { ...b, id: x.id });
+      }}
+    >
+      <F
+        name="name"
+        title={tracks ? "Nome da faixa" : "Nome do modelo"}
+        value={x.name}
+      />
+      {tracks ? (
+        <>
+          <F
+            name="artist"
+            title="Artista"
+            options={A.map((a) => [a.id, a.name])}
+            value={x.artist || artist}
+          />
+          <F name="version" title="Versão" value={x.version || "Original"} />
+          <F
+            name="official"
+            title="Link oficial"
+            type="url"
+            value={x.official}
+            optional
+          />
+          {D.demo ? (
+            <small>
+              A demonstração usa um áudio de exemplo de 60 segundos.
+            </small>
+          ) : (
+            <F
+              name="audio"
+              type="file"
+              title={x.audio ? "Substituir áudio" : "Áudio privado"}
+              accept="audio/*"
+              optional
+            />
+          )}
+          <div className="pair">
+            <F
+              name="from"
+              type="number"
+              title="Início (s)"
+              value={x.from ?? 0}
+            />
+            <F name="to" type="number" title="Fim (s)" value={x.to ?? 12} />
+          </div>
+        </>
+      ) : (
+        <>
+          <F
+            name="type"
+            title="Formato"
+            options={["Reel", "TikTok", "UGC"]}
+            value={x.type}
+          />
+          <F name="goal" title="Objetivo" value={x.goal} />
+          <F
+            name="rules"
+            title="Orientações do vídeo"
+            type="textarea"
+            value={x.rules}
+          />
+          <F
+            name="rights"
+            title="Uso, créditos e prazo"
+            type="textarea"
+            value={x.rights}
+          />
+        </>
+      )}
+      <button className="primary">
+        {tracks ? "Salvar música" : "Salvar briefing"}
+      </button>
+    </Form>
+  );
+}
+
 function App() {
   let page = route[0],
     title =
@@ -618,7 +1157,7 @@ function App() {
       ) : (
         <div
           className={
-            "shell" +
+            (T ? "shell producerView" : "shell creatorView") +
             (page === "configuracoes"
               ? " settingsPage"
               : collapsed
@@ -645,6 +1184,7 @@ function App() {
             )}
             <button
               className="support"
+              style={page === "mensagens" ? { display: "none" } : undefined}
               aria-label="Abrir ajuda"
               onClick={() => show("Ajuda")}
             >
@@ -663,14 +1203,24 @@ function App() {
                   <X size={14} />
                 </button>
               )}
-              {["perfil", "configuracoes"].includes(page) ? (
+              {page === "mensagens" ? (
+                <InboxPage />
+              ) : T && ["musicas", "briefings"].includes(page) ? (
+                <LibraryPage tracks={page === "musicas"} />
+              ) : !T && page === "convites" ? (
+                <CreatorDesk invites />
+              ) : ["perfil", "configuracoes"].includes(page) ? (
                 <AccountPage settings={page === "configuracoes"} />
               ) : page === "sistema" ? (
                 <DesignSystem />
               ) : page === "agenda" ? (
                 <Planner />
               ) : !page ? (
-                <Home />
+                T ? (
+                  <Home />
+                ) : (
+                  <CreatorDesk />
+                )
               ) : page === "convite" ? (
                 i ? (
                   T ? (
@@ -695,20 +1245,24 @@ function App() {
             </article>
           </main>
           <footer>
-            {[nav[0], nav[1], nav[3], ["perfil", "Perfil", UserRound]].map(
-              ([p, t, Icon]) => (
-                <button
-                  key={p}
-                  className={page === p ? "blue" : ""}
-                  onClick={() =>
-                    p === "perfil" ? show("Perfil") : go("/" + p)
-                  }
-                >
-                  <Icon />
-                  {t}
-                </button>
-              ),
-            )}
+            {[
+              T ? nav[0] : ["", "Estúdio", Headphones],
+              T
+                ? ["musicas", "Músicas", Music2]
+                : ["convites", "Convites", Inbox],
+              T ? nav[1] : nav[3],
+              ["mensagens", "Chat", MessageCircleMore],
+              ["perfil", "Perfil", UserRound],
+            ].map(([p, t, Icon]) => (
+              <button
+                key={p}
+                className={page === p ? "blue" : ""}
+                onClick={() => (p === "perfil" ? show("Perfil") : go("/" + p))}
+              >
+                <Icon />
+                {t}
+              </button>
+            ))}
           </footer>
         </div>
       )}
@@ -761,9 +1315,7 @@ function Home() {
   jobs.sort((a, b) => jobRank(a) - jobRank(b) || a.due - b.due);
   return (
     <>
-      <Title
-        title={"Olá, " + (D.profile?.name || D.user).split(" ")[0] + " 👋"}
-      >
+      <Title title="Painel de produção">
         {T && (
           <label className="picker">
             <MicVocal size={16} />
@@ -788,7 +1340,41 @@ function Home() {
         )}
         <New />
       </Title>
-      <p className="lead">Suas prioridades e seus cachês em um só lugar.</p>
+      <p className="lead">
+        Gerencie o catálogo, os briefings e as entregas da sua equipe.
+      </p>
+      <div className="prodLinks">
+        {[
+          [Music2, "Músicas", "musicas", C.length + " em campanhas"],
+          [
+            FileText,
+            "Briefings",
+            "briefings",
+            (D.briefs || []).length + " modelos salvos",
+          ],
+          [
+            Clapperboard,
+            "Aprovações",
+            "entregas",
+            I.filter(review).length + " em revisão",
+          ],
+          [
+            MessageCircleMore,
+            "Mensagens",
+            "mensagens",
+            sum(I.filter(active), unread) + " não lidas",
+          ],
+        ].map(([Icon, name, path, n]) => (
+          <button key={path} onClick={() => go("/" + path)}>
+            <Icon />
+            <span>
+              {name}
+              <small>{n}</small>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+      </div>
       <OverviewTabs />
       <div className="grid dashboard">
         <div className="stack">
@@ -2103,6 +2689,7 @@ function Work({ i, compact }) {
     <div className={compact ? "card work" : "work proposal"}>
       {!compact && (
         <>
+          {chatLink(i)}
           <div className="between proposalNav">
             <button
               onClick={() =>
@@ -2282,6 +2869,7 @@ function Item({ i }) {
   }
   return (
     <div className="item">
+      {chatLink(i)}
       <h2>
         {i.handle} · {status(i)}
       </h2>
@@ -3224,7 +3812,8 @@ function Network({ invite }) {
     </>
   );
 }
-function Builder({ c = {} }) {
+function Builder({ c: initial = {} }) {
+  const [c, setSource] = state(initial);
   let [step, set] = state(0),
     [view, see] = state(),
     ref = useRef(),
@@ -3316,6 +3905,65 @@ function Builder({ c = {} }) {
         }}
       >
         <div hidden={step !== 0}>
+          {!c.id && (D.tracks?.length > 0 || D.briefs?.length > 0) && (
+            <div className="pair">
+              {D.tracks?.length > 0 && (
+                <label>
+                  Faixa da biblioteca
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const x = D.tracks.find((z) => z.id === e.target.value);
+                      if (!x) return;
+                      const { id, updated, ...v } = x;
+                      setSource({ ...c, ...v });
+                      for (let k of [
+                        "name",
+                        "artist",
+                        "version",
+                        "official",
+                        "from",
+                        "to",
+                      ])
+                        ref.current.elements.namedItem(k).value = x[k] ?? "";
+                    }}
+                  >
+                    <option value="" disabled>
+                      Selecionar música
+                    </option>
+                    {D.tracks.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {D.briefs?.length > 0 && (
+                <label>
+                  Modelo de briefing
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const x = D.briefs.find((z) => z.id === e.target.value);
+                      if (!x) return;
+                      for (let k of ["goal", "rules", "rights", "type"])
+                        ref.current.elements.namedItem(k).value = x[k];
+                    }}
+                  >
+                    <option value="" disabled>
+                      Selecionar modelo
+                    </option>
+                    {D.briefs.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
           <F
             name="artist"
             title="Artista"
@@ -3362,7 +4010,11 @@ function Builder({ c = {} }) {
           />
           <F
             name="audio"
-            title="Áudio privado (até 15 MB)"
+            title={
+              c.audio
+                ? "Áudio selecionado · substituir (opcional)"
+                : "Áudio privado (até 15 MB)"
+            }
             type="file"
             accept="audio/*"
             optional
@@ -4431,6 +5083,8 @@ function Modal() {
           <SearchUI />
         ) : t === "Entrega" ? (
           <Item i={x} />
+        ) : ["Faixa", "Modelo de briefing"].includes(t) ? (
+          <LibraryEditor tracks={t === "Faixa"} x={x || {}} />
         ) : t === "Nova campanha" ? (
           <Builder c={x} />
         ) : t === "Convidar" ? (

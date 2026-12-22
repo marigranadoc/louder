@@ -203,9 +203,9 @@ try {
   await p.waitForSelector("aside .office");
   await p.locator("aside .office").click();
   await p.locator("dialog .line").first().click();
-  await p.waitForSelector(".work");
+  await p.waitForSelector(".spotlightSong");
   await shot("criador");
-  await p.locator(".work .task").first().click();
+  await p.locator(".songActions button").first().click();
   await p.waitForSelector(".proposal");
   await shot("proposta");
   await p.setViewportSize({ width: 360, height: 800 });

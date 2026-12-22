@@ -1,0 +1,458 @@
+.shell nav small {
+  margin: 14px 0 4px;
+  display: block;
+}
+.shell.mini aside nav small {
+  display: none;
+}
+.shell nav .unreadCount,
+.threadList b,
+.jobLine button > b,
+.chatLink b {
+  margin-left: auto;
+  border-radius: 18px;
+  background: #e65708;
+  color: white;
+  font-size: 11px;
+  min-width: 20px;
+  padding: 2px 6px;
+  text-align: center;
+}
+.shell footer {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.prodLinks,
+.deskShort {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 19px 0 24px;
+}
+.prodLinks button,
+.deskShort button,
+.libEntry,
+.libRow,
+.jobLine,
+.talk {
+  background: white;
+  border: 1px solid #e8e8e8;
+  border-radius: 17px;
+  box-shadow: 0 3px 8px #00000004;
+}
+.prodLinks button,
+.deskShort button {
+  padding: 18px 16px;
+  gap: 11px;
+  font-weight: 580;
+  min-width: 0;
+}
+.prodLinks svg:first-child,
+.deskShort svg {
+  color: #e85b09;
+  width: 21px;
+  flex: none;
+}
+.prodLinks svg:last-child {
+  margin-left: auto;
+  color: #aaa;
+}
+.prodLinks small,
+.libRow small,
+.jobLine small,
+.threadHead small,
+.threadList small {
+  display: block;
+  font-size: 12px;
+  font-weight: 430;
+  color: #707070;
+  margin-top: 3px;
+}
+.prodLinks button:hover,
+.deskShort button:hover,
+.jobLine:hover,
+.libRow:hover {
+  border-color: #ffb285;
+}
+.creatorView {
+  --canvas: #fbfaf8;
+}
+.creatorView nav .selected {
+  background: #fff0e5;
+  color: #ba4606;
+}
+.desk {
+  max-width: 1120px;
+  margin: auto;
+}
+.spotlightSong {
+  margin-top: 22px;
+  min-height: 260px;
+  padding: 36px;
+  border-radius: 24px;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: #fff;
+}
+.spotlightSong > small {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.08em;
+  color: #ffccb1;
+  font-weight: 650;
+}
+.spotlightSong h2 {
+  font-size: clamp(34px, 4vw, 56px);
+  line-height: 1.07;
+  letter-spacing: -0.05em;
+  margin: 14px 0 8px;
+  color: white;
+  overflow-wrap: anywhere;
+}
+.spotlightSong p {
+  color: #eee;
+  margin: 0;
+}
+.songActions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.songActions > button {
+  background: #fff;
+  color: #171717;
+  font-weight: 600;
+  padding: 12px 17px;
+  border-radius: 12px;
+}
+.songActions .player {
+  background: white;
+  color: #171717;
+  border-radius: 12px;
+  padding: 8px;
+  max-width: 330px;
+}
+.deskShort span {
+  color: #666;
+  font-size: 13px;
+}
+.deskShort b {
+  display: block;
+  color: #151515;
+  font-weight: 600;
+  font-size: 21px;
+  letter-spacing: -0.04em;
+}
+.jobLine,
+.libRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 10px 0;
+  padding: 14px;
+}
+.jobLine > button:first-child,
+.libRow > button:first-child {
+  flex: 1;
+  min-width: 0;
+  gap: 14px;
+}
+.jobLine strong {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 540;
+}
+.jobLine > button:last-child:not(:first-child) {
+  padding: 10px;
+  background: #f7f7f7;
+}
+.jobLine .cover,
+.libRow .cover {
+  width: 49px;
+  height: 49px;
+  flex: none;
+  border-radius: 11px;
+}
+.jobLine .cover b,
+.libRow .cover b {
+  display: none;
+}
+.jobLine span,
+.libEntry,
+.libRow span {
+  overflow-wrap: anywhere;
+}
+.libRow p {
+  flex: 1.5;
+  color: #666;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.libRow .player {
+  max-width: 300px;
+}
+.libSearch {
+  max-width: 470px;
+  margin: 16px 0 0;
+}
+.libHeading {
+  margin: 28px 0 14px;
+}
+.libraryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 14px;
+}
+.libEntry {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.libEntry > small {
+  color: #c94b06;
+  font-weight: 600;
+}
+.libEntry p {
+  white-space: pre-wrap;
+  color: #555;
+}
+.libEntry > div:last-child {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+.talk {
+  display: grid;
+  grid-template-columns: minmax(255px, 30%) minmax(0, 1fr);
+  height: clamp(420px, calc(100dvh - 284px), 840px);
+  margin-top: 24px;
+  overflow: hidden;
+}
+.threadList {
+  padding: 12px;
+  border-right: 1px solid #eee;
+  overflow: auto;
+}
+.threadList input {
+  margin-bottom: 10px;
+  width: 100%;
+}
+.threadList button {
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 12px;
+  gap: 10px;
+}
+.threadList .chosen {
+  background: #fff2e9;
+}
+.threadList button > span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+}
+.threadList small,
+.threadList strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.threadList strong {
+  font-weight: 600;
+}
+.threadBody {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.threadHead {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  gap: 10px;
+  border-bottom: 1px solid #eee;
+}
+.threadHead button:first-child {
+  display: none;
+}
+.chatLog {
+  overflow-y: auto;
+  flex: 1;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overscroll-behavior: contain;
+}
+.chatLog > div {
+  align-self: flex-start;
+  max-width: 80%;
+}
+.chatLog > div.mine {
+  align-self: flex-end;
+}
+.chatLog small {
+  display: block;
+  color: #777;
+  font-size: 11px;
+  margin: 0 4px 4px;
+}
+.chatLog .mine small {
+  text-align: right;
+}
+.chatLog p {
+  background: #f4f4f4;
+  border-radius: 14px 14px 14px 3px;
+  padding: 12px 15px;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chatLog .mine p {
+  background: #242424;
+  color: white;
+  border-radius: 14px 14px 3px 14px;
+}
+.sendBox {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  border-top: 1px solid #eee;
+  padding: 14px;
+}
+.sendBox input {
+  flex: 1;
+  min-width: 0;
+}
+.sendBox button {
+  width: 46px;
+  padding: 0;
+  justify-content: center;
+  background: #ef5b07;
+  color: white;
+}
+.sendBox button:disabled {
+  opacity: 0.45;
+}
+.chatLink {
+  color: #ba4606;
+  font-weight: 560;
+  margin: 10px 0;
+  padding: 10px;
+  background: #fff2e9;
+}
+@media (max-width: 1100px) {
+  .prodLinks,
+  .deskShort {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .libRow {
+    flex-wrap: wrap;
+  }
+  .libRow .player {
+    order: 3;
+    min-width: 100%;
+  }
+}
+@media (max-width: 800px) {
+  .talk {
+    display: block;
+    height: calc(100dvh - 290px);
+    min-height: 390px;
+    margin-top: 12px;
+  }
+  .threadBody,
+  .threadList {
+    height: 100%;
+    width: 100%;
+  }
+  .threadHead button:first-child {
+    display: flex;
+  }
+  .talk:not(.threadOpen) .threadBody,
+  .talk.threadOpen .threadList {
+    display: none;
+  }
+  .threadHead {
+    padding: 10px;
+  }
+  .threadHead .outline {
+    font-size: 12px;
+    flex: none;
+  }
+  .threadList {
+    border: none;
+  }
+  .spotlightSong {
+    padding: 22px;
+  }
+  .prodLinks,
+  .deskShort {
+    gap: 8px;
+  }
+  .prodLinks button,
+  .deskShort button {
+    padding: 12px;
+    gap: 7px;
+  }
+  .prodLinks small {
+    font-size: 11px;
+  }
+  .prodLinks svg:last-child {
+    display: none;
+  }
+  .deskShort b {
+    font-size: 17px;
+  }
+  .deskShort span {
+    font-size: 12px;
+  }
+  .libRow p {
+    min-width: 100%;
+    order: 3;
+  }
+  .jobLine {
+    gap: 5px;
+    padding: 11px;
+  }
+  .jobLine > button:first-child {
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    gap: 3px 10px;
+  }
+  .jobLine .cover {
+    grid-row: span 2;
+    width: 42px;
+    height: 42px;
+  }
+  .jobLine strong {
+    margin: 0;
+    color: #b44a0d;
+    font-size: 12px;
+  }
+  .jobLine > button:first-child > svg {
+    display: none;
+  }
+  .shell footer button {
+    font-size: 10px;
+  }
+  .songActions .player {
+    max-width: 100%;
+  }
+  .desk .title h1 {
+    font-size: 27px;
+  }
+  .desk .title button {
+    font-size: 12px;
+  }
+}

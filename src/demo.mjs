@@ -57,6 +57,8 @@ export async function previewApi(path, data = {}) {
     demo: o.demo,
     name: o.name,
     user: owner ? o.user : s.email.split("@")[0],
+    tracks: team ? o.tracks || [] : [],
+    briefs: team ? o.briefs || [] : [],
     contacts: team ? o.contacts : [],
     artists: team
       ? o.artists
@@ -74,8 +76,11 @@ export function enterDemo(role) {
     existing = JSON.parse(sessionStorage.getItem(key));
   } catch {}
   const o = existing?.o?.demo ? existing.o : seed();
+  const lastThread = sessionStorage.getItem("louder.preview.thread");
   const creator =
-    o.items.find((i) => i.state === "Convite") || o.items.find(live);
+    o.items.find((i) => i.id === lastThread && i.state === "Aceito") ||
+    o.items.find((i) => i.state === "Convite") ||
+    o.items.find(live);
   const email =
     role === "produtor"
       ? o.owner

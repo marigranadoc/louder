@@ -1,5 +1,5 @@
 import { day, cost } from "./model.mjs";
-const randomUUID=()=>globalThis.crypto.randomUUID();
+const randomUUID = () => globalThis.crypto.randomUUID();
 export function seed() {
   const now = Date.now(),
     artists = ["Lucas Prado", "Marina Costa", "Davi Alves"].map((name, id) => ({
@@ -114,6 +114,19 @@ export function seed() {
                     ]
                   : []),
               ],
+        ...(p.id === "p8" && j === 1
+          ? {
+              messages: [
+                {
+                  id: randomUUID(),
+                  side: "team",
+                  name: "Rafael",
+                  text: "Ana, pode entrar no refrão quando a câmera virar? O trecho começa em 0:42.",
+                  at: now - 1200000,
+                },
+              ],
+            }
+          : {}),
         rev: 1,
       });
       k++;
