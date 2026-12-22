@@ -138,7 +138,10 @@ export function catalog(rows, s, team) {
         inbox.push({
           org,
           id: i.id,
-          name: o.campaigns.find((c) => c.id === i.cid)?.name,
+          name:
+            i.agreement?.name ??
+            i.offer?.name ??
+            o.campaigns.find((c) => c.id === i.cid)?.name,
           state: i.state,
           office: o.name,
           received: !!i.received,
@@ -242,7 +245,13 @@ export function catalog(rows, s, team) {
         entry[k] = o.demo
           ? c[k]
           : c[k]
-            ? "/api/discover/" + org + "/" + c.id + "/" + k
+            ? "/api/discover/" +
+              org +
+              "/" +
+              c.id +
+              "/" +
+              k +
+              (c.revision ? "?v=" + c.revision : "")
             : null;
       songs.push(entry);
     }
@@ -276,7 +285,10 @@ export function catalog(rows, s, team) {
             (i) => i.email === email && checked(i) && i.state === "Aceito",
           )
           .map((i) => ({
-            name: local.campaigns.find((c) => c.id === i.cid)?.name,
+            name:
+              i.agreement?.name ??
+              i.offer?.name ??
+              local.campaigns.find((c) => c.id === i.cid)?.name,
             at: i.approved || i.published,
           })) || [],
       views,

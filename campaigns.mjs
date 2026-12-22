@@ -47,6 +47,52 @@ function validateBudget(c, items) {
     "Faltam R$ " + ((total - c.budget) / 100).toFixed(2) + " de orçamento.",
   );
 }
+// In particular, freeze missing fields on legacy offers before replacing media.
+function freezeTerms(c, items) {
+  const { budget, slots, owner, revision, ...original } = c;
+  for (const item of items.filter((i) => i.cid === c.id)) {
+    const key = item.state === "Aceito" ? "agreement" : "offer";
+    const saved = item[key] || item.offer;
+    if (
+      saved &&
+      item[key] &&
+      [
+        "name",
+        "audio",
+        "cover",
+        "from",
+        "to",
+        "share",
+        "duration",
+        "pay",
+        "due",
+        "base",
+        "cap",
+        "rate",
+        "rounds",
+        "tolerance",
+        "licenseDays",
+        "preview",
+      ].every((k) => Object.hasOwn(saved, k))
+    )
+      continue;
+    item[key] = {
+      ...original,
+      cover: c.cover ?? null,
+      duration: c.duration ?? null,
+      share: c.share ?? 0,
+      attribution: c.attribution ?? "",
+      preview: !!c.preview,
+      rounds: c.rounds ?? 2,
+      tolerance: c.tolerance ?? 1,
+      licenseDays: c.licenseDays ?? 30,
+      type: item.type ?? c.type,
+      cap: item.cap ?? c.cap,
+      due: item.due ?? c.due,
+      ...saved,
+    };
+  }
+}
 function termsFor(c, offer = {}) {
   let { budget, slots, owner, ...terms } = c;
   if (offer.type) terms.type = str(offer.type);
@@ -257,25 +303,14 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       "O orçamento precisa cobrir o cachê de ao menos uma entrega.",
     );
     validateBudget(next, o.items);
-    // Older partnerships may predate individual snapshots. Keep their original terms.
-    for (const item of o.items.filter((item) => item.cid === c.id)) {
-      const key = item.state === "Aceito" ? "agreement" : "offer";
-      if (!item[key]) {
-        const { budget, slots, owner, ...terms } = c;
-        item[key] = {
-          ...terms,
-          ...item.offer,
-          type: item.type ?? c.type,
-          cap: item.cap ?? c.cap,
-        };
-      }
-    }
+    freezeTerms(c, o.items);
     Object.assign(c, next);
     return o;
   }
   if (a === "listing") {
     check(team && c && c.state === "Aberta");
     c.listed = !!b.listed;
+    c.revision = (c.revision ?? 0) + 1;
     return o;
   }
   if (
@@ -735,8 +770,19 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     });
   } else if (a === "fav") {
     p.fav = !p.fav;
-  } else if (a === "campaign") {
-    check(!id || c?.state === "Rascunho");
+  } else if (a === "campaign" || a === "reviseCampaign") {
+    const editing = a === "reviseCampaign";
+    if (editing) {
+      check(
+        !b.draft && ["Aberta", "Pausada"].includes(c?.state),
+        "Esta campanha não está disponível para edição.",
+      );
+      check(
+        (c.revision ?? 0) === b.revision,
+        "A campanha mudou. Reabra a edição para ver os dados atualizados.",
+      );
+      check(c.artist === b.artist, "Mantenha o artista original da campanha.");
+    } else check(!id || c?.state === "Rascunho");
     let artist = o.artists.find((x) => x.id === b.artist);
     check(artist, "Cadastre seu artista.");
     let v = { id: id || uuid(), state: b.draft ? "Rascunho" : "Aberta" };
@@ -780,7 +826,12 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
         : b.audio
           ? await file(b.audio, "audio")
           : null;
-    v.cover = b.cover ? await file(b.cover, "image") : null;
+    v.cover =
+      o.demo && [2, 3, 6, 7].includes(b.cover)
+        ? b.cover
+        : b.cover
+          ? await file(b.cover, "image")
+          : null;
     v.listed = !!b.listed;
     v.duration = b.duration ? int(b.duration, 1) : null;
     check(!v.duration || v.duration <= 3600, "Confira a duração do vídeo.");
@@ -822,6 +873,13 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
           (!v.rate || post(v)),
         "Confira vagas, orçamento e teto.",
       );
+    }
+    if (editing) {
+      v.state = c.state;
+      v.revision = b.revision + 1;
+      check(!v.rate || v.cap > v.base, "O teto deve superar o valor fixo.");
+      validateBudget(v, o.items);
+      freezeTerms(c, o.items);
     }
     if (c) Object.assign(c, v);
     else o.campaigns.unshift(v);
@@ -909,6 +967,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
         "Resolva os convites, entregas, medições e contestações pendentes.",
       );
     c.state = b.phase;
+    c.revision = (c.revision ?? 0) + 1;
   } else check(false);
   return o;
 }

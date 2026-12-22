@@ -2975,7 +2975,7 @@ function Discovery({ scope }) {
                   <ProfileLinks p={x} />
                   {expanded === x.id ? (
                     <>
-                      {demoRole && (
+                      {demoRole && x.audio === "/demo.mp3" && (
                         <small>
                           Áudio de exemplo compartilhado pelas campanhas da
                           demo.
@@ -4345,116 +4345,6 @@ function EditCampaignButton({ c, compact = false }) {
       <Pencil size={15} />
       {compact ? "Editar" : label}
     </button>
-  );
-}
-function CampaignEditor({ c }) {
-  const count = items(c).filter(live).length;
-  return (
-    <div className="campaignEditor">
-      <div className="line">
-        <Cover c={c} />
-        <div>
-          <b>{c.name}</b>
-          <small>
-            {art(c)?.name} · {c.state}
-          </small>
-        </div>
-      </div>
-      <p>
-        As mudanças valem para a página da campanha e os próximos convites.
-        {count > 0 &&
-          " Convites enviados e acordos existentes mantêm os termos originais."}
-      </p>
-      <Form
-        submit={(v) =>
-          act(
-            "editCampaign",
-            {
-              ...v,
-              id: c.id,
-              revision: c.revision ?? 0,
-              slots: Number(v.slots),
-              budget: Math.round(Number(v.budget) * 100),
-              duration: v.duration ? Number(v.duration) : null,
-              rounds: Number(v.rounds),
-              tolerance: Number(v.tolerance),
-              preview: !!v.preview,
-            },
-            () => show(),
-            "Campanha atualizada",
-          )
-        }
-      >
-        <F title="Objetivo" name="goal" value={c.goal} />
-        <F
-          title="Briefing"
-          name="rules"
-          type="textarea"
-          rows={5}
-          value={c.rules}
-        />
-        <F
-          title="Duração desejada do vídeo (s)"
-          name="duration"
-          type="number"
-          min={1}
-          max={3600}
-          optional
-          value={c.duration ?? ""}
-          placeholder="Livre"
-        />
-        <div className="pair">
-          <F
-            title="Rodadas de ajustes"
-            name="rounds"
-            type="number"
-            value={c.rounds ?? 2}
-          />
-          <F
-            title="Tolerância do trecho (s)"
-            name="tolerance"
-            type="number"
-            value={c.tolerance ?? 1}
-          />
-        </div>
-        <F
-          title="Pedir prévia antes da publicação"
-          name="preview"
-          type="checkbox"
-          optional
-          defaultChecked={c.preview}
-        />
-        <div className="pair">
-          <F title="Vagas" name="slots" type="number" min={1} value={c.slots} />
-          <F
-            title="Orçamento (R$)"
-            name="budget"
-            type="number"
-            min={0.01}
-            step=".01"
-            value={c.budget / 100}
-          />
-        </div>
-        <F
-          title="Direitos de uso"
-          name="rights"
-          type="textarea"
-          value={c.rights}
-        />
-        <F
-          title="Cancelamento"
-          name="cancel"
-          type="textarea"
-          value={c.cancel}
-        />
-        <div className="editActions">
-          <button type="button" className="outline" onClick={() => show()}>
-            Cancelar
-          </button>
-          <button className="primary">Salvar alterações</button>
-        </div>
-      </Form>
-    </div>
   );
 }
 function Campaign({ c }) {
@@ -6589,9 +6479,17 @@ function WaveEditor({ src, field, save }) {
     form.addEventListener("input", read);
     set([]);
     size(0);
+    let objectURL;
     if (src)
       fetch(src)
-        .then((r) => r.arrayBuffer())
+        .then((r) => r.blob())
+        .then((file) => {
+          if (live) {
+            objectURL = URL.createObjectURL(file);
+            a.current.src = objectURL;
+          }
+          return file.arrayBuffer();
+        })
         .then((x) => new OfflineAudioContext(1, 1, 8000).decodeAudioData(x))
         .then((b) => {
           if (!live) return;
@@ -6612,6 +6510,7 @@ function WaveEditor({ src, field, save }) {
         .catch(() => {});
     return () => {
       live = false;
+      if (objectURL) URL.revokeObjectURL(objectURL);
       form.removeEventListener("input", read);
     };
   }, [src]);
@@ -6623,7 +6522,6 @@ function WaveEditor({ src, field, save }) {
         controls={!length}
         onPlay={() => playingNow(true)}
         onPause={() => playingNow(false)}
-        src={src}
         ref={a}
         onTimeUpdate={(e) => {
           if (e.target.currentTime >= end && end > start) e.target.pause();
@@ -6707,7 +6605,11 @@ const templates = {
   Personalizado: "",
 };
 
-function Builder({ c: initial = {} }) {
+function Builder({ c: initial = {}, editing = false }) {
+  const held = editing ? items(initial).filter(live) : [];
+  const reserved = sum(held, (i) => Math.max(i.cap, i.change?.terms?.cap || 0));
+  const occupied = new Set(held.map((i) => i.email)).size;
+  const [mediaKey, resetMedia] = state(0);
   const c = initial,
     ref = useRef(),
     [view, see] = state(null),
@@ -6729,6 +6631,7 @@ function Builder({ c: initial = {} }) {
     [saved, notice] = state(""),
     [listed, setListed] = state(!!c.listed);
   const [draft] = state(() => {
+    if (editing) return null;
     try {
       return JSON.parse(sessionStorage.getItem(cacheKey));
     } catch {
@@ -6771,7 +6674,7 @@ function Builder({ c: initial = {} }) {
     [src],
   );
   function remember() {
-    if (!ref.current) return;
+    if (editing || !ref.current) return;
     const b = Object.fromEntries(new FormData(ref.current));
     delete b.audio;
     delete b.cover;
@@ -6795,6 +6698,16 @@ function Builder({ c: initial = {} }) {
     for (const el of part.querySelectorAll("input,textarea,select"))
       if (!el.reportValidity()) return;
     if (step === 0) {
+      if (
+        field("audio")?.files[0] &&
+        !field("audio").files[0].type.startsWith("audio/")
+      )
+        return toast("Escolha um arquivo de áudio.");
+      if (
+        field("cover")?.files[0] &&
+        !field("cover").files[0].type.startsWith("image/")
+      )
+        return toast("Escolha uma imagem para a capa.");
       if (!field("audio")?.files?.length && !audio)
         return toast("Selecione o áudio.");
       if (+field("to").value <= +field("from").value)
@@ -6812,7 +6725,7 @@ function Builder({ c: initial = {} }) {
     quote({
       slots,
       cap: Math.round(cap * 100),
-      max: Math.round(cap * 100) * slots,
+      max: reserved + Math.round(cap * 100) * Math.max(0, slots - occupied),
       budget: Math.round(+field("budget").value * 100),
       rate,
     });
@@ -6854,14 +6767,19 @@ function Builder({ c: initial = {} }) {
                   "duration",
                   "licenseDays",
                 ]) {
-              if (x[k] != null) field(k).value = x[k];
+              if (x[k] != null && !(editing && k === "artist"))
+                field(k).value = x[k];
             }
             if (tracks) {
               listen("");
               if (field("audio")) field("audio").value = "";
               if (field("cover")) field("cover").value = "";
               setAudio(x.audio || "");
-              setCover(typeof x.cover === "string" ? x.cover : "");
+              setCover(x.cover || "");
+              resetMedia((n) => n + 1);
+              field("from").dispatchEvent(
+                new Event("input", { bubbles: true }),
+              );
             } else {
               setFormat(x.type);
               if (x.preview != null) field("preview").checked = !!x.preview;
@@ -6903,9 +6821,11 @@ function Builder({ c: initial = {} }) {
       const b = publish ? view : Object.fromEntries(new FormData(ref.current));
       if (!publish) {
         b.id = c.id;
+        if (editing) b.revision = c.revision ?? 0;
         b.draft = draft;
         if (!b.name.trim()) throw Error("Informe o nome da faixa para salvar.");
-        for (const k of ["start", "due", "pay"]) b[k] = stamp(b[k]);
+        for (const k of ["start", "due", "pay"])
+          b[k] = editing && b[k] === local(c[k]) ? c[k] : stamp(b[k]);
         for (const k of [
           "from",
           "to",
@@ -6937,8 +6857,20 @@ function Builder({ c: initial = {} }) {
         if ((cpm || percent) && b.cap <= b.base)
           throw Error("O teto precisa superar a parcela fixa.");
         if (!draft) {
-          if (!b.licensed)
+          if (!b.licensed) {
+            move(3);
             throw Error("Confirme a autorização de uso da música.");
+          }
+          if (b.slots < occupied || b.budget < reserved) {
+            move(2);
+            throw Error(
+              "Mantenha ao menos " +
+                occupied +
+                " vagas e " +
+                money(reserved) +
+                " já reservados.",
+            );
+          }
           if (!(b.start < b.due && b.due <= b.pay && b.due > Date.now()))
             throw Error(
               "Confira o início, o prazo de entrega e a data de pagamento.",
@@ -6954,6 +6886,10 @@ function Builder({ c: initial = {} }) {
         }
         for (const k of ["audio", "cover"]) {
           if (b[k]?.size) {
+            if (!b[k].type.startsWith(k === "audio" ? "audio/" : "image/")) {
+              move(0);
+              throw Error("Confira os arquivos de áudio e capa.");
+            }
             const url = await upload(b[k], progress);
             b[k] = url;
             field(k).value = "";
@@ -6968,14 +6904,16 @@ function Builder({ c: initial = {} }) {
             a.onloadedmetadata = () => resolve(a.duration);
             a.onerror = () => reject(Error("Não foi possível ler o áudio."));
           });
-          if (b.to > duration)
+          if (b.to > duration) {
+            move(0);
             throw Error("O trecho ultrapassa a duração da música.");
+          }
           see(b);
           return;
         }
       }
       await act(
-        "campaign",
+        editing ? "reviseCampaign" : "campaign",
         b,
         () => {
           const x = c.id
@@ -6991,16 +6929,18 @@ function Builder({ c: initial = {} }) {
           } catch {}
           if (!x) return go("/campanhas");
           go("/campanhas/" + x.id);
-          if (!draft && !b.listed && art(x)?.verified)
+          if (!editing && !draft && !b.listed && art(x)?.verified)
             show("Convidar", { c: x });
         },
-        draft
-          ? "Rascunho salvo"
-          : !art(b)?.verified
-            ? "Campanha salva. Aguardando verificação do artista."
-            : b.listed
-              ? "Campanha publicada"
-              : "Campanha salva",
+        editing
+          ? "Campanha atualizada"
+          : draft
+            ? "Rascunho salvo"
+            : !art(b)?.verified
+              ? "Campanha salva. Aguardando verificação do artista."
+              : b.listed
+                ? "Campanha publicada"
+                : "Campanha salva",
       );
     } catch (e) {
       toast(e.message);
@@ -7012,7 +6952,15 @@ function Builder({ c: initial = {} }) {
     <F {...{ name, title, type }} value={c[name] ?? def} {...props} />
   );
   const num = (n, t, d) =>
-    f(n, t, "number", d, { value: c[n] != null ? c[n] / 100 : d, step: ".01" });
+    f(n, t, "number", d, {
+      value:
+        n === "cap" && !c.rate && !c.share
+          ? Math.max(d, (c.base || 0) / 100 + 100)
+          : c[n] != null && (n === "budget" || c[n] > 0)
+            ? c[n] / 100
+            : d,
+      step: ".01",
+    });
   return (
     <form
       className="composer"
@@ -7023,10 +6971,16 @@ function Builder({ c: initial = {} }) {
         remember();
       }}
       onChange={(e) => {
-        if (e.target.name === "audio")
+        if (e.target.name === "audio") {
+          field("licensed").checked = false;
           listen(
             e.target.files[0] ? URL.createObjectURL(e.target.files[0]) : "",
           );
+          if (e.target.files[0]) {
+            field("from").value = 0;
+            field("to").value = 12;
+          }
+        }
         queueMicrotask(remember);
       }}
       onSubmit={(e) => {
@@ -7035,6 +6989,16 @@ function Builder({ c: initial = {} }) {
         else save(false, !!view);
       }}
     >
+      {editing && (
+        <div className="revisionNotice">
+          <b>
+            {c.name} · {c.state}
+          </b>
+          <br />
+          As mudanças valem para novos convites. Convites já enviados e acordos
+          aceitos mantêm a música, o cachê e os prazos originais.
+        </div>
+      )}
       <div hidden={!!view}>
         <small role="status">
           Etapa {step + 1} de 5 · {saved || "Revise tudo antes de publicar."}
@@ -7058,12 +7022,16 @@ function Builder({ c: initial = {} }) {
           </h3>
           {reuse(true)}
           <div className="pair">
-            {D.solo ? (
+            {D.solo || editing ? (
               <>
-                <input type="hidden" name="artist" defaultValue={A[0].id} />
+                <input
+                  type="hidden"
+                  name="artist"
+                  defaultValue={editing ? c.artist : A[0].id}
+                />
                 <label>
                   Artista
-                  <input readOnly value={A[0].name} />
+                  <input readOnly value={editing ? art(c)?.name : A[0].name} />
                 </label>
               </>
             ) : (
@@ -7080,38 +7048,35 @@ function Builder({ c: initial = {} }) {
             {f("name", "Nome da faixa")}
             {f("version", "Versão", "text", "Original")}
           </div>
-          {demoRole ? (
+          {demoRole && (
             <small>
-              Áudio de exemplo da demo. Na conta conectada você pode enviar
-              música e capa.
+              Na demo, os arquivos ficam neste navegador. Use MP3, WAV ou OGG
+              para o áudio e JPG, PNG ou WebP para a capa.
             </small>
-          ) : (
-            <div className="pair">
-              <F
-                name="audio"
-                title={
-                  demoRole
-                    ? "Áudio de exemplo da demo"
-                    : audio
-                      ? "Substituir áudio"
-                      : "Arquivo de áudio"
-                }
-                type="file"
-                accept="audio/*"
-                optional
-                disabled={!!demoRole}
-              />
-              <F
-                name="cover"
-                title={cover ? "Substituir capa" : "Capa (opcional)"}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                optional
-                disabled={!!demoRole}
-              />
+          )}
+          <div className="pair" key={mediaKey}>
+            <F
+              name="audio"
+              title={audio ? "Substituir áudio" : "Arquivo de áudio"}
+              type="file"
+              accept="audio/mpeg,audio/wav,audio/x-wav,audio/ogg"
+              optional
+            />
+            <F
+              name="cover"
+              title={cover ? "Substituir capa" : "Capa (opcional)"}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              optional
+            />
+          </div>
+          {cover && (
+            <div className="line">
+              <Cover c={{ cover, name: c.name }} />
+              <small>Capa salva · substitua o arquivo acima para trocar.</small>
             </div>
-          )}{" "}
-          {step === 0 && (
+          )}
+          {step === 0 && !view && (
             <WaveEditor src={src || audio} field={field} save={remember} />
           )}
           {f(
@@ -7132,10 +7097,13 @@ function Builder({ c: initial = {} }) {
             Briefing
           </h3>
           {reuse(false)}
-          {f("duration", "Duração desejada do vídeo (s)", "number", 30, {
-            min: 1,
-            max: 3600,
-          })}
+          {f(
+            "duration",
+            "Duração desejada do vídeo (s)",
+            "number",
+            editing ? "" : 30,
+            { optional: editing, min: 1, max: 3600 },
+          )}
           <div className="uxOptions">
             {Object.entries(templates).map(([name, text]) => (
               <button
@@ -7264,8 +7232,12 @@ function Builder({ c: initial = {} }) {
                 "attribution",
                 "Como a receita será atribuída e por quanto tempo?",
                 "textarea",
-                c.attribution ||
-                  "Vendas pelo cupom exclusivo do criador nos primeiros 7 dias, descontados os cancelamentos.",
+                undefined,
+                {
+                  value:
+                    c.attribution ||
+                    "Vendas pelo cupom exclusivo do criador nos primeiros 7 dias, descontados os cancelamentos.",
+                },
               )}
               <small>
                 A equipe informa a receita e a fonte após a aprovação. A Louder
@@ -7274,8 +7246,14 @@ function Builder({ c: initial = {} }) {
             </>
           )}
           <div className="composeQuote">
-            {costs.slots} vagas × {money(costs.cap)} · orçamento{" "}
-            {money(costs.budget)}
+            {occupied > 0 && (
+              <small>
+                {occupied} vagas ocupadas · {money(reserved)} reservados
+              </small>
+            )}
+            {Math.max(0, costs.slots - occupied)}{" "}
+            {occupied ? "vagas restantes" : "vagas"} × {money(costs.cap)} ·
+            orçamento {money(costs.budget)}
             <br />
             Total máximo para todas as vagas <b>{money(costs.max || 0)}</b>
             {costs.max > costs.budget && (
@@ -7362,7 +7340,9 @@ function Builder({ c: initial = {} }) {
             {money(view.cap)} por criador · Orçamento de {money(view.budget)}
           </p>
           <p>
-            Início em {time(view.start)} · Entrega até {time(view.due)}
+            {payLabel(view)} · Trecho de {view.from}s a {view.to}s<br />
+            Início em {time(view.start)} · Entrega até {time(view.due)} ·
+            Pagamento até {time(view.pay)}
           </p>
           {view.rate > 0 && (
             <p>
@@ -7370,9 +7350,16 @@ function Builder({ c: initial = {} }) {
               acima de {view.free}.
             </p>
           )}
+          {editing && (
+            <p>
+              Modelo de cachê · {payLabel(c)} → {payLabel(view)}
+              <br />
+              Valor máximo por vídeo · {money(c.cap)} → {money(view.cap)}
+            </p>
+          )}
           <h3>Prévia para o criador</h3>
           <div className="uxLine">
-            {view.cover && <img src={view.cover} alt="" width="52" />}
+            <Cover c={view} />
             <span>
               {view.name} · <Brand name={view.type} />
               {view.type}
@@ -7406,6 +7393,10 @@ function Builder({ c: initial = {} }) {
           <button type="button" disabled={busy} onClick={() => see(null)}>
             Editar informações
           </button>
+        ) : editing ? (
+          <button type="button" disabled={busy} onClick={() => show()}>
+            Cancelar
+          </button>
         ) : (
           <button disabled={busy} type="button" onClick={() => save(true)}>
             Salvar rascunho
@@ -7415,11 +7406,13 @@ function Builder({ c: initial = {} }) {
           {busy
             ? "Aguarde…"
             : view
-              ? !art(view)?.verified
-                ? "Salvar campanha"
-                : view.listed
-                  ? "Publicar campanha"
-                  : "Salvar e convidar"
+              ? editing
+                ? "Salvar alterações"
+                : !art(view)?.verified
+                  ? "Salvar campanha"
+                  : view.listed
+                    ? "Publicar campanha"
+                    : "Salvar e convidar"
               : step < 3
                 ? "Continuar"
                 : "Revisar campanha"}
@@ -8357,7 +8350,7 @@ function Modal() {
       }}
       aria-label={t}
       className={
-        t === "Nova campanha"
+        t === "Nova campanha" || t === "Editar campanha"
           ? "composerDialog"
           : t === "Ajuda"
             ? "drawer help"
@@ -8393,7 +8386,7 @@ function Modal() {
             </button>
           </>
         ) : t === "Editar campanha" ? (
-          <CampaignEditor c={x} />
+          <Builder c={x} editing />
         ) : t === "Ações da campanha" ? (
           <>
             <EditCampaignButton c={x} />

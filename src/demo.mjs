@@ -11,6 +11,43 @@ const storageKey = (role) =>
       ? "louder.preview.brand.v1"
       : "louder.preview.v1";
 const key = storageKey(location.pathname.split("/")[3]);
+// Only persistent IDs go into session storage. Blob URLs belong to the current document.
+const mediaURLs = new Map();
+const storedPaths = new Map();
+async function localURL(path) {
+  if (typeof path !== "string" || !path.startsWith("/api/file/demo-"))
+    return path;
+  if (!mediaURLs.has(path)) {
+    const file = await demoFile(path.slice(10));
+    if (!file) return null;
+    const url = URL.createObjectURL(file);
+    mediaURLs.set(path, url);
+    storedPaths.set(url, path);
+  }
+  return mediaURLs.get(path);
+}
+async function resolveMedia(o) {
+  for (const track of [
+    ...o.campaigns,
+    ...(o.tracks || []),
+    ...o.items.flatMap((i) => [i.offer, i.agreement, i.change?.terms]),
+  ]) {
+    if (!track) continue;
+    for (const k of ["cover", "audio"])
+      if (track[k]) track[k] = await localURL(track[k]);
+  }
+}
+async function demoMetadata(sql, ...params) {
+  const file = await demoFile(params.at(-1));
+  if (!file) return null;
+  if (sql.includes("duration")) {
+    const buffer = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(
+      await file.arrayBuffer(),
+    );
+    return { duration: buffer.duration };
+  }
+  return { mime: file.type };
+}
 export function existing() {
   return !!sessionStorage.getItem(key);
 }
@@ -20,6 +57,12 @@ export async function previewApi(path, data = {}) {
     for (const p of Object.values(saved?.o.profiles || {}))
       for (const m of [p.photo, ...(p.clips || [])])
         if (m?.local) await demoFile(m.id, null);
+    for (const [path, url] of mediaURLs) {
+      URL.revokeObjectURL(url);
+      await demoFile(path.slice(10), null);
+    }
+    mediaURLs.clear();
+    storedPaths.clear();
     sessionStorage.removeItem(key);
     return {};
   }
@@ -62,7 +105,10 @@ export async function previewApi(path, data = {}) {
   }
   if (path === "market") {
     const rows = [[s.org, o]];
-    if (!data.action) return catalog(rows, s, team);
+    if (!data.action) {
+      await resolveMedia(o);
+      return catalog(rows, s, team);
+    }
     if (data.action !== "open")
       await marketAction(
         { s, o, team, body: data },
@@ -79,22 +125,38 @@ export async function previewApi(path, data = {}) {
         () => crypto.randomUUID(),
       );
   }
+  if (path === "file") {
+    const file = data.get("file");
+    if (
+      !team ||
+      !file?.size ||
+      file.size > 15 * 1024 * 1024 ||
+      !/^(audio\/(mpeg|wav|x-wav|ogg)|image\/(png|jpeg|webp))$/.test(file.type)
+    )
+      throw Error("Escolha MP3, WAV, OGG, JPG, PNG ou WebP de até 15 MB.");
+    const id = "demo-" + crypto.randomUUID();
+    await demoFile(id, file);
+    return { url: await localURL("/api/file/" + id) };
+  }
+  if (path === "action" && team) {
+    data = { ...data };
+    for (const k of ["cover", "audio"])
+      if (storedPaths.has(data[k])) data[k] = storedPaths.get(data[k]);
+  }
   if (path === "action")
     await mutate(
       { s, o, owner, team, body: data },
       {
         mail: async () => {},
-        get: async () => {
-          throw Error("Arquivos disponíveis apenas na conta conectada.");
-        },
+        get: demoMetadata,
         base: location.origin,
         uuid: () => crypto.randomUUID(),
       },
     );
-  if (path === "file")
-    throw Error("O envio de arquivos requer uma conta conectada.");
+
   sessionStorage.setItem(key, JSON.stringify(saved));
   if (path !== "state") return { org: s.org };
+  await resolveMedia(o);
   let items = team
     ? o.items
     : o.items.filter((i) => i.email === s.email && live(i));

@@ -40,27 +40,76 @@ async function run(width) {
       const dialog = p.locator("dialog[open]");
       const rules = dialog.locator("[name=rules]");
       const value = "Cante o refrão no violão. " + role;
+      const field = (n) => dialog.locator("[name=" + n + "]");
+      const jump = (n) => dialog.locator(".composeJump button").nth(n).click();
+      const name = "Refrão " + role;
+      await field("name").fill(name);
+      await field("audio").setInputFiles("public/demo.mp3");
+      await field("cover").setInputFiles("public/c3.jpg");
+      await field("from").fill("9");
+      await field("to").fill("21");
+      await dialog.locator(".uxWave i").first().waitFor();
+      await jump(1);
       await rules.fill(value);
+      await jump(2);
+      for (const mode of [
+        "Só CPM",
+        "Porcentagem",
+        "Fixo + porcentagem",
+        "Fixo por vídeo",
+        "Fixo + CPM",
+      ])
+        await field("model").selectOption(mode);
+      await field("base").fill("155.50");
+      await field("cap").fill("400");
+      await field("rate").fill("9");
+      const later = (d) =>
+        new Date(Date.now() + 86400000 * d).toISOString().slice(0, 16);
+      const due = later(18);
+      await field("start").fill(later(2));
+      await field("due").fill(due);
+      await field("pay").fill(later(29));
+      await jump(3);
+      await field("licensed").check();
+      await dialog.locator(".composeActions .primary").click();
+      await dialog.getByText("Salvar alterações", { exact: true }).waitFor();
+      await dialog.locator(".player button:enabled").first().click();
+      await dialog.locator(".player.running").waitFor();
+      await dialog.locator(".player button").click();
       await check();
       await p.waitForTimeout(280);
       await p.screenshot({ path: "scratch/ux/edit" + width + ".jpg" });
       assert.ok(
         await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
       );
-      await dialog.locator(".primary").click();
+      await dialog.locator(".composeActions .primary").click();
       await dialog.waitFor({ state: "hidden" });
       await p.reload();
-      await p.locator(".gallery .tile").first().click();
+      await p.locator(".hero h1").filter({ hasText: name }).waitFor();
       await p.getByText(value, { exact: true }).waitFor();
       await p.locator(".hero .editCampaign").click();
       assert.equal(await rules.inputValue(), value);
+      assert.equal(await field("name").inputValue(), name);
+      assert.equal(await field("from").inputValue(), "9");
+      assert.equal(await field("to").inputValue(), "21");
+      assert.equal(await field("model").inputValue(), "Fixo + CPM");
+      assert.equal(await field("base").inputValue(), "155.5");
+      assert.equal(await field("rate").inputValue(), "9");
+      assert.equal(await field("due").inputValue(), due);
+      await dialog.locator(".uxWave i").first().waitFor();
+      await jump(1);
       await rules.fill("Cancelar teste");
       await dialog.getByText("Cancelar", { exact: true }).click();
       await p.getByText(value, { exact: true }).waitFor();
       await go(role + "/campanhas?view=list");
       await p.locator(".campaignRow .editCampaign").first().waitFor();
       await check();
-      await p.locator(".campaignRow .editCampaign").first().click();
+      await p
+        .locator(".campaignRow")
+        .filter({ hasText: name })
+        .locator(".editCampaign")
+        .first()
+        .click();
       assert.equal(await rules.inputValue(), value);
       console.log(width, role, "OK");
     }

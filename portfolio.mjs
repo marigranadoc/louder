@@ -13,7 +13,8 @@ export function career(rows, email, selected = null) {
         (selected && !selected.includes(i.id))
       )
         continue;
-      const c = o.campaigns.find((c) => c.id === i.cid);
+      const c =
+        i.agreement || i.offer || o.campaigns.find((c) => c.id === i.cid);
       if (!c) continue;
       const m = i.metric;
       data.push({

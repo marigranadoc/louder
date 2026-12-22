@@ -192,7 +192,7 @@ app.post("/api/login", async (req, res) => {
 app.get("/api/preview/:org/:id", async (req, res) => {
   let o = await load(req.params.org),
     i = o?.items.find((i) => i.id === req.params.id),
-    c = o?.campaigns.find((c) => c.id === i?.cid);
+    c = i?.agreement || i?.offer || o?.campaigns.find((c) => c.id === i?.cid);
   check(i && live(i), "Convite indisponível ou expirado.");
   res.json({
     name: c.name,
@@ -379,15 +379,15 @@ app.get("/api/file/:id", async (req, res) => {
   check(
     o &&
       (team ||
-        o.items.some(
-          (i) =>
-            i.email === s.email &&
-            live(i) &&
-            (o.campaigns.some(
-              (c) => c.id === i.cid && [c.cover, c.audio].includes(path),
-            ) ||
-              i.history.some((h) => h.file === path)),
-        )),
+        o.items.some((i) => {
+          if (i.email !== s.email || !live(i)) return false;
+          const terms =
+            i.agreement || i.offer || o.campaigns.find((c) => c.id === i.cid);
+          return (
+            [terms?.cover, terms?.audio].includes(path) ||
+            i.history.some((h) => h.file === path)
+          );
+        })),
   );
   let f = await get(
     "select * from asset where id=? and org=?",
