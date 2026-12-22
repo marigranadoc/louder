@@ -150,7 +150,14 @@ const camp = (i) => {
               : pending(i)
                 ? "Aguardando dados"
                 : i.status;
+let previewMode = false;
 async function api(path, data) {
+  if (previewMode) {
+    const { previewApi } = await import("./demo.mjs");
+    const result = await previewApi(path, data);
+    if (data?.action === "logout") previewMode = false;
+    return result;
+  }
   let res = await fetch(
     "/api/" + path,
     data
@@ -181,6 +188,14 @@ function toast(msg) {
 }
 async function refresh() {
   D = await api("state");
+  if (
+    D.unavailable &&
+    !location.pathname.endsWith("/entrar") &&
+    !location.pathname.includes("/convite/")
+  ) {
+    previewMode = true;
+    D = await api("state");
+  }
   T = D.team;
   if (!T && D.items?.length && !D.profile) D.user = D.items[0].name;
   A = D.artists || [];
@@ -189,11 +204,15 @@ async function refresh() {
   I = (D.items || []).filter((i) => camp(i));
 }
 function draw() {
-  route = location.pathname.split("/").slice(1);
+  route = location.pathname
+    .replace(/^\/app(\/|$)/, "/")
+    .split("/")
+    .slice(1);
   q = Object.fromEntries(new URLSearchParams(location.search));
   root.render(<App />);
 }
 function go(url, replace = false) {
+  if (!/^\/app(\/|$|\?)/.test(url)) url = "/app" + url;
   modal = null;
   history.replaceState(
     {
@@ -563,6 +582,11 @@ function App() {
   return (
     <>
       <div hidden id="toast" role="alert" />
+      {previewMode && (
+        <a className="previewTag" href="/" title="Voltar à página inicial">
+          Demonstração · dados locais ↗
+        </a>
+      )}
       {!D.org ? (
         <Login />
       ) : (
@@ -2199,7 +2223,7 @@ function Work({ i, compact }) {
 }
 function Item({ i }) {
   let c = camp(i),
-    url = location.origin + "/convite/" + D.org + "/" + i.id,
+    url = location.origin + "/app/convite/" + D.org + "/" + i.id,
     preview = c.preview && !i.ready;
   function update(a, b = {}, advance = false) {
     return act(
@@ -4506,7 +4530,7 @@ async function init() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const token = hash.get("access_token");
   if (token || hash.has("error")) {
-    history.replaceState({}, "", "/entrar");
+    history.replaceState({}, "", "/app/entrar");
     try {
       const pending = JSON.parse(
         localStorage.getItem("louder.pending") || "null",
@@ -4538,17 +4562,18 @@ async function init() {
   if (
     D.guest &&
     D.autoDemo &&
-    location.pathname != "/entrar" &&
-    !location.pathname.startsWith("/convite/") &&
+    !location.pathname.endsWith("/entrar") &&
+    !/^\/(app\/)?convite\//.test(location.pathname) &&
     !location.search.includes("org=")
   ) {
     await api("login", { action: "demo" });
     await refresh();
   }
-  if (location.pathname.startsWith("/convite/"))
+  if (/^\/(app\/)?convite\//.test(location.pathname))
     try {
       preview = await api(
-        "preview/" + location.pathname.split("/").slice(2).join("/"),
+        "preview/" +
+          location.pathname.split("/convite/")[1].split("/").join("/"),
       );
     } catch {
       preview = null;

@@ -1,5 +1,5 @@
 import { day, cost } from "./model.mjs";
-import { randomUUID } from "node:crypto";
+const randomUUID=()=>globalThis.crypto.randomUUID();
 export function seed() {
   const now = Date.now(),
     artists = ["Lucas Prado", "Marina Costa", "Davi Alves"].map((name, id) => ({

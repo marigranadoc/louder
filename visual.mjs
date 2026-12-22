@@ -162,7 +162,7 @@ try {
     ["/configuracoes", ".preferences"],
     ["/campanhas?view=list", ".rows"],
   ]) {
-    await p.goto(base + path);
+    await p.goto(base + (path==="/"?"/app":path));
 
     await p.waitForSelector(sel);
     if (path === "/configuracoes" || path === "/perfil")
@@ -199,7 +199,7 @@ try {
   await p.locator(".period button").first().click();
   await p.locator(".trend button").last().click();
   await p.locator(".chip").click();
-  await p.goto(base + "/");
+  await p.goto(base + "/app");
   await p.waitForSelector("aside .office");
   await p.locator("aside .office").click();
   await p.locator("dialog .line").first().click();

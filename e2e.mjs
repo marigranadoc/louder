@@ -12,7 +12,7 @@ p.on("console", (m) => m.type() === "error" && console.log(m.text()));
 let click = async (t) => p.getByText(t, { exact: true }).first().click(),
   field = (n) => p.locator("[name=" + n + "]");
 try {
-  await p.goto(base);
+  await p.goto(base+"/app");
   await click("Nova campanha");
   await field("name").fill("Teste");
   await click("Continuar");

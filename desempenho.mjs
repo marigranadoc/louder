@@ -95,7 +95,7 @@ try {
   await p.goto("/entregas");
   await p.locator(".entry").first().waitFor();
   assert.equal(await p.locator(".entry").count(), 100);
-  await p.goto("/");
+  await p.goto("/app");
   await p.locator(".dashboard .cashBox").waitFor();
   const samples = [];
   for (let i = 0; i < 30; i++) {
