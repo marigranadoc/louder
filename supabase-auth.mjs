@@ -7,20 +7,20 @@ export async function authenticate(email, pin) {
     ? "Código inválido ou expirado."
     : "Não foi possível enviar o código. Aguarde um minuto e tente novamente.";
   if (pin && !/^\d{6,10}$/.test(pin)) throw Error(failure);
-  const response = await fetch(
-    new URL(pin ? "/auth/v1/verify" : "/auth/v1/otp", url),
-    {
-      method: "POST",
-      headers: { apikey: key, "Content-Type": "application/json" },
-      body: JSON.stringify(
-        pin
-          ? { email, token: String(pin), type: "email" }
-          : { email, create_user: true },
-      ),
-      signal: AbortSignal.timeout(12000),
-      redirect: "error",
-    },
-  );
+  const endpoint = new URL(pin ? "/auth/v1/verify" : "/auth/v1/otp", url);
+  if (!pin && process.env.PUBLIC_URL?.startsWith("https://"))
+    endpoint.searchParams.set("redirect_to", process.env.PUBLIC_URL);
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { apikey: key, "Content-Type": "application/json" },
+    body: JSON.stringify(
+      pin
+        ? { email, token: String(pin), type: "email" }
+        : { email, create_user: true },
+    ),
+    signal: AbortSignal.timeout(12000),
+    redirect: "error",
+  });
   if (!response.ok) throw Error(failure);
   if (pin) {
     const result = await response.json();

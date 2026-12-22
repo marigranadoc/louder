@@ -901,47 +901,48 @@ app.post("/api/action", async (req, res) => {
 });
 app.use((err, req, res, next) => res.status(400).json({ error: err.message }));
 let busy = false;
-setInterval(async () => {
-  if (!smtp || busy) return;
-  busy = true;
-  try {
-    for (let { id } of await all("select id from org")) {
-      let o = await load(id);
-      if (o.demo) continue;
-      for (let i of o.items.filter((i) => i.state === "Aceito")) {
-        let left = i.due - Date.now(),
-          hours = ((Date.now() - i.published) * 24) / day;
-        if (
-          ["Pendente", "Ajuste", "Aguardando link"].includes(i.status) &&
-          left > 0 &&
-          left <= day
-        )
-          await mail(
-            o,
-            i.id + "due" + i.due,
-            i.email,
-            "Entrega em até 24h " + base + "/convite/" + id + "/" + i.id,
-          );
-        if (pending(i) && !i.reading && hours >= 168 && hours < 192)
-          await mail(
-            o,
-            i.id + (hours >= 186 ? "last" : "open"),
-            i.email,
-            "Envie sua captura D+7 " + base + "/convite/" + id + "/" + i.id,
-          );
+if (!process.env.VERCEL)
+  setInterval(async () => {
+    if (!smtp || busy) return;
+    busy = true;
+    try {
+      for (let { id } of await all("select id from org")) {
+        let o = await load(id);
+        if (o.demo) continue;
+        for (let i of o.items.filter((i) => i.state === "Aceito")) {
+          let left = i.due - Date.now(),
+            hours = ((Date.now() - i.published) * 24) / day;
+          if (
+            ["Pendente", "Ajuste", "Aguardando link"].includes(i.status) &&
+            left > 0 &&
+            left <= day
+          )
+            await mail(
+              o,
+              i.id + "due" + i.due,
+              i.email,
+              "Entrega em até 24h " + base + "/convite/" + id + "/" + i.id,
+            );
+          if (pending(i) && !i.reading && hours >= 168 && hours < 192)
+            await mail(
+              o,
+              i.id + (hours >= 186 ? "last" : "open"),
+              i.email,
+              "Envie sua captura D+7 " + base + "/convite/" + id + "/" + i.id,
+            );
+        }
       }
+      for (let m of await all("select * from queue where sent=0 limit 50"))
+        try {
+          await send(m.recipient, m.message);
+          await sql("update queue set sent=1 where id=?", m.id);
+        } catch {
+          console.error("Falha de e-mail", m.id);
+        }
+    } finally {
+      busy = false;
     }
-    for (let m of await all("select * from queue where sent=0 limit 50"))
-      try {
-        await send(m.recipient, m.message);
-        await sql("update queue set sent=1 where id=?", m.id);
-      } catch {
-        console.error("Falha de e-mail", m.id);
-      }
-  } finally {
-    busy = false;
-  }
-}, 60000).unref();
+  }, 60000).unref();
 app.use((req, res, next) => {
   res.set("Referrer-Policy", "no-referrer");
   next();
@@ -950,4 +951,6 @@ app.use(express.static("dist"));
 app.get("/{*path}", (req, res) =>
   res.sendFile(process.cwd() + "/dist/index.html"),
 );
-app.listen(port, "0.0.0.0", () => console.log("Louder", port));
+export default app;
+if (!process.env.VERCEL)
+  app.listen(port, "0.0.0.0", () => console.log("Louder", port));

@@ -2732,6 +2732,19 @@ function F({ title, name, type = "text", value, optional, options, ...props }) {
   );
 }
 function Login() {
+  if (D.unavailable)
+    return (
+      <div className="login authPanel">
+        <Logo />
+        <h2>Estamos preparando seu acesso</h2>
+        <p className="authIntro">
+          O Louder está em configuração. Tente novamente em alguns minutos.
+        </p>
+        <button className="primary" onClick={() => location.reload()}>
+          Tentar novamente
+        </button>
+      </div>
+    );
   let [sent, set] = state(false),
     [email, mail] = state(""),
     [pin, code] = state(""),
