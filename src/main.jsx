@@ -785,7 +785,9 @@ function InboxPage() {
                 <button
                   className="outline"
                   onClick={() =>
-                    T ? show("Entrega", current) : go("/convite/" + current.id)
+                    T
+                      ? show("Entrega", current)
+                      : go("/convite/" + D.org + "/" + current.id)
                   }
                 >
                   Ver entrega
@@ -881,7 +883,7 @@ function CreatorDesk({ invites = false }) {
             máx.
           </p>
           <div className="songActions">
-            <button onClick={() => go("/convite/" + pick.id)}>
+            <button onClick={() => go("/convite/" + D.org + "/" + pick.id)}>
               {active(pick) ? "Abrir entrega" : "Ver proposta"}
               <ArrowUpRight size={17} />
             </button>
@@ -920,7 +922,7 @@ function CreatorDesk({ invites = false }) {
       <h2>{invites ? "Aguardando resposta" : "Minhas entregas"}</h2>
       {(invites ? requests : work).map((i) => (
         <div className="jobLine" key={i.id}>
-          <button onClick={() => go("/convite/" + i.id)}>
+          <button onClick={() => go("/convite/" + D.org + "/" + i.id)}>
             <Cover c={camp(i)} />
             <span>
               <b>{camp(i).name}</b>
