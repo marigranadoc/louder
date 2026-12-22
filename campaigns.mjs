@@ -74,10 +74,33 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     { action: a, id } = b,
     now = Date.now();
   check(s);
-  if (!o && a === "setup")
+  if (!o && a === "setup") {
+    const role = b.role ?? "artist";
+    check(
+      ["creator", "brand", "artist"].includes(role),
+      "Escolha o tipo de conta.",
+    );
+    const creator = role === "creator";
+    if (creator) check(b.adult, "Confirme que você tem 18 anos ou mais.");
+    const user = str(b.user);
     return {
-      name: str(b.name),
-      owner: s.email,
+      accountEmail: s.email,
+      role,
+      ...(creator
+        ? {
+            profiles: {
+              [s.email]: {
+                name: user,
+                handle: str(b.handle),
+                network: str(b.network),
+                mode: "UGC",
+                portfolio: "",
+              },
+            },
+          }
+        : {}),
+      name: creator ? user : str(b.name),
+      owner: creator ? null : s.email,
       user: str(b.user),
       members: [],
       artists: [],
@@ -87,6 +110,7 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
       blocked: [],
       events: [],
     };
+  }
   check(o);
   let c = o.campaigns.find((c) => c.id === id),
     i = o.items.find((i) => i.id === id),

@@ -150,14 +150,8 @@ const camp = (i) => {
               : pending(i)
                 ? "Aguardando dados"
                 : i.status;
-let previewMode = false;
+
 async function api(path, data) {
-  if (previewMode) {
-    const { previewApi } = await import("./demo.mjs");
-    const result = await previewApi(path, data);
-    if (data?.action === "logout") previewMode = false;
-    return result;
-  }
   let res = await fetch(
     "/api/" + path,
     data
@@ -188,14 +182,6 @@ function toast(msg) {
 }
 async function refresh() {
   D = await api("state");
-  if (
-    D.unavailable &&
-    !location.pathname.endsWith("/entrar") &&
-    !location.pathname.includes("/convite/")
-  ) {
-    previewMode = true;
-    D = await api("state");
-  }
   T = D.team;
   if (!T && D.items?.length && !D.profile) D.user = D.items[0].name;
   A = D.artists || [];
@@ -260,7 +246,9 @@ async function login(data, url = "/") {
           email: data.email,
           org: data.org,
           id: data.id,
-          path: location.pathname + location.search,
+          path: location.pathname.includes("/convite/")
+            ? location.pathname + location.search
+            : "/app",
         }),
       );
       return true;
@@ -582,11 +570,7 @@ function App() {
   return (
     <>
       <div hidden id="toast" role="alert" />
-      {previewMode && (
-        <a className="previewTag" href="/" title="Voltar à página inicial">
-          Demonstração · dados locais ↗
-        </a>
-      )}
+
       {!D.org ? (
         <Login />
       ) : (
@@ -2756,6 +2740,7 @@ function F({ title, name, type = "text", value, optional, options, ...props }) {
   );
 }
 function Login() {
+  const [kind, setKind] = state("artist");
   if (D.unavailable)
     return (
       <div className="login authPanel">
@@ -2798,24 +2783,82 @@ function Login() {
           </button>
         </>
       ) : D.setup ? (
-        <Form submit={(b) => act("setup", b, () => go("/"))}>
-          <F name="user" title="Seu nome" />
-          <F name="name" title="Escritório ou artista independente" />
-          <button className="primary">Criar escritório</button>
-        </Form>
+        <>
+          {" "}
+          <h2>Crie seu perfil</h2>
+          <p>{D.email}</p>
+          <div className="roles">
+            {[
+              ["creator", "Criador"],
+              ["artist", "Artista"],
+              ["brand", "Marca"],
+            ].map(([k, n]) => (
+              <button
+                key={k}
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <Form
+            submit={(b) => act("setup", { ...b, role: kind }, () => go("/"))}
+          >
+            <F name="user" title="Seu nome" />
+            {kind === "creator" ? (
+              <>
+                <F
+                  name="handle"
+                  title="Seu @ nas redes"
+                  placeholder="@seuperfil"
+                />
+                <F
+                  name="network"
+                  title="Rede principal"
+                  options={["Instagram", "TikTok", "YouTube"]}
+                />
+                <F type="checkbox" name="adult" title="Tenho 18 anos ou mais" />
+              </>
+            ) : (
+              <F
+                name="name"
+                key={kind}
+                title={
+                  kind === "brand"
+                    ? "Nome da marca"
+                    : "Nome artístico ou escritório"
+                }
+              />
+            )}
+            <button className="primary">
+              {kind === "creator"
+                ? "Criar perfil"
+                : kind === "brand"
+                  ? "Cadastrar marca"
+                  : "Criar escritório"}
+            </button>
+          </Form>
+          <button
+            className="authNote"
+            onClick={() => login({ action: "logout" }, "/entrar")}
+          >
+            Usar outro e-mail
+          </button>
+        </>
       ) : (
         <>
           <h2>
             {route[0] === "convite"
               ? "Acesse com o e-mail convidado"
-              : "Entre para continuar"}
+              : "Entre ou crie sua conta"}
           </h2>
           <p className="authIntro">
             {sent
               ? "Abra o link recebido neste navegador ou digite o código do e-mail."
-              : "Use seu e-mail para receber um link ou código de acesso ou explore a demonstração com dados fictícios."}
+              : "Use seu e-mail para entrar. No primeiro acesso, escolha seu perfil de criador, artista ou marca."}
           </p>
-          {!sent && !p && (
+          {D.testDemo && !sent && !p && (
             <>
               <button
                 className="outline"
@@ -2853,7 +2896,7 @@ function Login() {
               if (
                 await login(
                   { ...b, org: route[1] || q.org, id: route[2] },
-                  location.pathname,
+                  route[0] === "convite" ? location.pathname : "/",
                 )
               )
                 set(true);
@@ -2903,8 +2946,7 @@ function Login() {
             </button>
           ) : (
             <p className="authNote">
-              O acesso por e-mail é reservado aos participantes do piloto
-              Louder.
+              O acesso é por link ou código, sem senha.
             </p>
           )}
         </>
@@ -4098,7 +4140,13 @@ function AccountPage({ settings }) {
           ],
           [
             "Escritório",
-            D.owner ? "Proprietário" : T ? "Gestor" : "Criador",
+            D.owner
+              ? D.role === "brand"
+                ? "Marca"
+                : "Artista"
+              : T
+                ? "Gestor"
+                : "Criador",
             D.name,
             () => show("Conta"),
           ],
@@ -4188,8 +4236,8 @@ function Help() {
       "Após a aprovação e a conferência das métricas, registre o pagamento externo. O criador confirma o recebimento.",
     ],
     [
-      "Como testar a demonstração?",
-      "Escolha Ver como criador em uma entrega. Use Minha conta para voltar ao escritório. As faixas e perfis são fictícios.",
+      "Como funciona o acesso?",
+      "Use o e-mail do convite para acessar uma proposta. Em Minha conta, você pode encerrar a sessão.",
     ],
   ];
   return (
@@ -4580,4 +4628,7 @@ async function init() {
     }
   draw();
 }
-init();
+init().catch(() => {
+  D = { guest: true, unavailable: true };
+  draw();
+});

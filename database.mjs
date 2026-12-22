@@ -56,4 +56,4 @@ export async function transaction(org, fn) {
     client?.release();
   }
 }
-if (pool) await pool.query("select id from louder.org limit 0");
+if (pool) pool.on("error", (err) => console.error("Louder pool", err.code));

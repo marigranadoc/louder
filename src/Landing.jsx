@@ -61,7 +61,7 @@ const formats = [
 const faqs = [
   [
     "O que já posso testar sem cadastro?",
-    "Monte um briefing nesta página, simule o orçamento e baixe o arquivo. Em /app, explore os dados fictícios como equipe ou criador. A demonstração mantém as alterações só na sessão da aba e não envia convites reais.",
+    "Monte um briefing nesta página, simule o orçamento e baixe o arquivo. Para acessar o painel, confirme seu e-mail e cadastre seu perfil.",
   ],
   [
     "O Louder encontra criadores para mim?",
@@ -72,8 +72,8 @@ const faqs = [
     "No UGC, o criador produz um arquivo para a equipe usar nos canais combinados. Em Reels e TikTok, o criador publica no próprio perfil e envia o link. Combine separadamente qualquer uso em anúncios.",
   ],
   [
-    "Como testar o lado do criador?",
-    "Na demonstração, abra Minha conta no topo da barra lateral e selecione um perfil de criador. Para retornar, abra Minha conta e escolha Voltar ao escritório.",
+    "Como me cadastro como criador?",
+    "Clique em Entrar e confirme o e-mail. Escolha Criador e informe seu nome, perfil e rede principal. Se já recebeu um convite, use o e-mail ao qual ele foi enviado.",
   ],
 
   [
@@ -161,7 +161,7 @@ function Landing() {
             <a href="#duvidas">Dúvidas</a>
           </div>
           <a className="login" href="/app">
-            Ver demo
+            Entrar
           </a>
           <a className="btn dark" href="#campanha">
             Criar briefing <ArrowUpRight size={16} />
@@ -363,7 +363,7 @@ function Landing() {
             </div>
           ))}
           <a className="btn dark" href="/app">
-            {mode ? "Explorar demonstração" : "Explorar o painel"}
+            {mode ? "Acessar meu perfil" : "Explorar o painel"}
             <ArrowRight size={17} />
           </a>
         </div>
@@ -439,7 +439,7 @@ function Landing() {
         </div>
         <img width="102" src="/Louder-05.svg" alt="Louder" />
         <a href="/app">
-          Ver demonstração <ArrowUpRight size={17} />
+          Entrar no app <ArrowUpRight size={17} />
         </a>
       </footer>
       <dialog ref={dialog}>
@@ -521,7 +521,7 @@ function Landing() {
           Baixar briefing
         </a>
         <a className="access" href="/app">
-          Ver demonstração <ArrowRight size={16} />
+          Entrar no app <ArrowRight size={16} />
         </a>
       </dialog>
     </>

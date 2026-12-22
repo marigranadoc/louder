@@ -16,3 +16,5 @@ if (process.env.LOUDER_TEST_DATABASE_URL) {
     throw Error("Use um PostgreSQL local descartável nos testes.");
   process.env.LOUDER_DATABASE_URL = target.href;
 }
+
+process.env.LOUDER_TEST_DEMO="1";

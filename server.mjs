@@ -18,6 +18,8 @@ import {
   late,
 } from "./model.mjs";
 import { seed } from "./seed.mjs";
+const testDemo =
+  process.env.LOUDER_TEST_DEMO === "1" && !process.env.VERCEL && !enabled;
 const app = express(),
   port = process.env.PORT || 3000;
 const smtp =
@@ -83,6 +85,10 @@ async function auth(req, res, next) {
   if (s) {
     req.s = s;
     req.o = await load(s.org);
+    if (req.o?.demo && !testDemo) {
+      req.s = null;
+      return next();
+    }
     req.owner = req.o?.owner === s.email;
     req.team = req.owner || req.o?.members.includes(s.email);
   }
@@ -99,6 +105,8 @@ app.post("/api/login", async (req, res) => {
     res.clearCookie("sid");
     return res.json({});
   }
+  if (["demo", "switch"].includes(action) && !testDemo)
+    return res.status(403).json({ error: "Demonstração desativada." });
   if (action === "demo") {
     org = uuid();
     o = seed();
@@ -160,6 +168,10 @@ app.post("/api/login", async (req, res) => {
       org = uuid();
       for (const row of await all("select id,data from org")) {
         const a = JSON.parse(row.data);
+        if (!a.demo && a.accountEmail === e) {
+          org = row.id;
+          break;
+        }
         if (
           !a.demo &&
           (a.owner === e ||
@@ -167,11 +179,11 @@ app.post("/api/login", async (req, res) => {
             a.items.some((i) => i.email === e))
         ) {
           org = row.id;
-          break;
         }
       }
     }
   }
+  if (req.s?.id) await sql("delete from session where id=?", req.s.id);
   await session(res, org, e);
   res.json({ org });
 });
@@ -193,7 +205,8 @@ app.get("/api/preview/:org/:id", async (req, res) => {
 });
 app.get("/api/state", (req, res) => {
   let { s, o, team, owner } = req;
-  if (!s) return res.json({ guest: true, autoDemo: !smtp && !enabled });
+  if (!s)
+    return res.json({ guest: true, autoDemo: testDemo && !smtp, testDemo });
   if (!o) return res.json({ setup: true, email: s.email });
   let items = team
     ? o.items
@@ -209,6 +222,7 @@ app.get("/api/state", (req, res) => {
   res.json({
     org: s.org,
     email: s.email,
+    role: team ? o.role || "artist" : "creator",
     team: !!team,
     owner,
     demo: o.demo,
@@ -300,7 +314,21 @@ app.post("/api/action", async (req, res) => {
   });
   res.json({ ok: true });
 });
-app.use((err, req, res, next) => res.status(400).json({ error: err.message }));
+app.use((err, req, res, next) => {
+  if (
+    err.code ||
+    err.name === "TimeoutError" ||
+    err.message === "fetch failed"
+  ) {
+    console.error("Louder request", err.code || err.name);
+    return res
+      .status(503)
+      .json({
+        error: "Serviço temporariamente indisponível. Tente novamente.",
+      });
+  }
+  res.status(400).json({ error: err.message });
+});
 let busy = false;
 if (!process.env.VERCEL)
   setInterval(async () => {
