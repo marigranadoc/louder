@@ -502,13 +502,13 @@ dialog [aria-disabled="true"] {
     display: block;
   }
   .art {
-    height: 260px;
+    height: clamp(260px, 85vw, 420px);
     min-height: 0;
     background-size: cover !important;
   }
   .art[style*="artistas"] {
     background-size: 300% auto !important;
-    background-position-y: 30% !important;
+    background-position-y: 5% !important;
   }
   .storyInfo p,
   .outCopy p,
