@@ -1,7 +1,7 @@
 import { parseBuffer } from "music-metadata";
 import express from "express";
 import { sql, get, all, transaction } from "./database.mjs";
-import { enabled, authenticate } from "./supabase-auth.mjs";
+import { enabled, authenticate, verifyLink } from "./supabase-auth.mjs";
 import { randomUUID as uuid, randomInt } from "node:crypto";
 import nodemailer from "nodemailer";
 import multer from "multer";
@@ -118,8 +118,12 @@ app.post("/api/login", async (req, res) => {
     e = email(req.body.email);
     if (enabled) {
       check(!e.endsWith("@demo.invalid"));
-      await authenticate(e, pin);
-      if (!pin) return res.json({ sent: true });
+      if (action === "link") {
+        await verifyLink(req.body.token, e);
+      } else {
+        await authenticate(e, pin);
+        if (!pin) return res.json({ sent: true });
+      }
     } else {
       check(
         smtp,

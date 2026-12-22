@@ -10,6 +10,18 @@ const email = randomUUID() + "@example.test",
   base = "http://127.0.0.1:3982";
 let issued = false;
 const mock = createServer(async (req, res) => {
+  if (
+    req.url === "/auth/v1/user" &&
+    req.headers.authorization === "Bearer verified-test" &&
+    req.headers.apikey === "local-test"
+  )
+    return res.end(
+      JSON.stringify({
+        email,
+        id: randomUUID(),
+        email_confirmed_at: new Date(),
+      }),
+    );
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
@@ -57,14 +69,14 @@ try {
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
     args: ["--no-sandbox"],
   });
-  const p = await browser.newPage();
+  const p = await (await browser.newContext()).newPage();
   p.setDefaultTimeout(7000);
   const field = (n) => p.locator("[name=" + n + "]"),
     state = async () => (await p.request.get(base + "/api/state")).json();
   await p.goto(base + "/entrar");
   assert.equal((await state()).autoDemo, false);
   await field("email").fill(email);
-  await p.getByText("Enviar código", { exact: true }).click();
+  await p.getByText("Enviar acesso", { exact: true }).click();
   await field("pin").waitFor();
   const post = (data) =>
     p.request.post(base + "/api/login", { data, headers: { "X-Louder": "1" } });
@@ -84,6 +96,19 @@ try {
   await post({ action: "logout" });
   assert.equal((await state()).guest, true);
   assert.equal((await post({ email, pin: "12345678" })).status(), 400);
+  await p.goto(base + "/entrar");
+  await field("email").fill(email);
+  await p.getByText("Enviar acesso", { exact: true }).click();
+  await field("pin").waitFor();
+  const tab = await p.context().newPage();
+  await tab.goto(base + "/#access_token=verified-test&refresh_token=discard");
+  await tab.locator("aside .office").waitFor({ timeout: 6000 });
+  assert.equal(tab.url().includes("#"), false);
+  assert.equal((await state()).name, "Louder QA");
+  await post({ action: "logout" });
+  console.log(
+    "OK • link em nova aba, validação de usuário e remoção do fragmento",
+  );
   console.log(
     "OK • Auth simulado, código inválido, entrada, criação, recarga, saída e rejeição de reuso",
   );

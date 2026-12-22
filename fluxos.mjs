@@ -147,7 +147,7 @@ test("Fluxos complementares", async (t) => {
       await p.goto(base + "/entrar");
       const field = (n) => p.locator('[name="' + n + '"]');
       await field("email").fill("owner-" + Date.now() + "@example.test");
-      await p.getByText("Enviar código", { exact: true }).click();
+      await p.getByText("Enviar acesso", { exact: true }).click();
       await field("pin").waitFor();
       const pin = messages
         .at(-1)

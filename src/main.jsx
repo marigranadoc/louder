@@ -234,7 +234,19 @@ const event = (action, i) =>
 async function login(data, url = "/") {
   try {
     let r = await api("login", data);
-    if (r.sent) return true;
+    if (r.sent) {
+      localStorage.setItem(
+        "louder.pending",
+        JSON.stringify({
+          email: data.email,
+          org: data.org,
+          id: data.id,
+          path: location.pathname + location.search,
+        }),
+      );
+      return true;
+    }
+    localStorage.removeItem("louder.pending");
     artist = "";
     await refresh();
     go(url, true);
@@ -2763,8 +2775,8 @@ function Login() {
           </h2>
           <p className="authIntro">
             {sent
-              ? "Confira o código enviado para o seu e-mail."
-              : "Use seu e-mail para receber um código de acesso ou explore a demonstração com dados fictícios."}
+              ? "Abra o link recebido neste navegador ou digite o código do e-mail."
+              : "Use seu e-mail para receber um link ou código de acesso ou explore a demonstração com dados fictícios."}
           </p>
           {!sent && !p && (
             <>
@@ -2836,7 +2848,7 @@ function Login() {
               className="primary"
               disabled={sent ? !/^\d{6,10}$/.test(pin) : !email.trim()}
             >
-              {sent ? "Entrar" : "Enviar código"}
+              {sent ? "Entrar" : "Enviar acesso"}
             </button>
           </Form>
           {D.demo && (
@@ -4478,6 +4490,37 @@ function Modal() {
   );
 }
 async function init() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const token = hash.get("access_token");
+  if (token || hash.has("error")) {
+    history.replaceState({}, "", "/entrar");
+    try {
+      const pending = JSON.parse(
+        localStorage.getItem("louder.pending") || "null",
+      );
+      if (!token || !pending?.email)
+        throw Error("Solicite um novo acesso neste navegador.");
+      await api("login", {
+        action: "link",
+        email: pending.email,
+        org: pending.org,
+        id: pending.id,
+        token,
+      });
+      localStorage.removeItem("louder.pending");
+      const next = new URL(pending.path || "/", location.origin);
+      if (next.origin === location.origin)
+        history.replaceState({}, "", next.pathname + next.search);
+    } catch {
+      setTimeout(
+        () =>
+          toast(
+            "Link inválido ou expirado. Solicite outro acesso neste navegador.",
+          ),
+        500,
+      );
+    }
+  }
   await refresh();
   if (
     D.guest &&

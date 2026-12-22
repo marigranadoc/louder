@@ -33,3 +33,22 @@ export async function authenticate(email, pin) {
       throw Error(failure);
   }
 }
+
+export async function verifyLink(token, email) {
+  const fail =
+    "Abra o link no navegador em que solicitou o acesso ou solicite outro.";
+  if (typeof token !== "string" || !token || !enabled) throw Error(fail);
+  const response = await fetch(new URL("/auth/v1/user", url), {
+    headers: { apikey: key, Authorization: "Bearer " + token },
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw Error(fail);
+  const user = await response.json();
+  if (
+    !user.id ||
+    !user.email_confirmed_at ||
+    user.email?.toLowerCase() !== email
+  )
+    throw Error(fail);
+}
