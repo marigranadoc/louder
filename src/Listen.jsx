@@ -5,6 +5,12 @@ let now = null,
   frame,
   deadline;
 const listeners = new Set();
+// Keep active object URLs alive across route changes until the dock releases them.
+const released = new WeakSet();
+function dispose(a) {
+  if (a.src.startsWith("blob:")) URL.revokeObjectURL(a.src);
+  a.removeAttribute("src");
+}
 function listen(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -27,6 +33,7 @@ function stop() {
       a.onerror =
         null;
     a.pause();
+    if (released.has(a)) dispose(a);
     update(null);
   }
 }
@@ -34,7 +41,11 @@ function tick() {
   cancelAnimationFrame(frame);
   if (!now) return;
   const { a, c } = now;
-  if (a.currentTime < c.from && a.readyState >= 1) a.currentTime = c.from;
+  if (a.currentTime < c.from - 0.02 && !a.seeking && a.readyState >= 1) {
+    a.pause();
+    update({ ...now, playing: false, failed: true });
+    return;
+  }
   if (a.currentTime >= c.to || a.ended) {
     a.pause();
     a.currentTime = c.from;
@@ -226,6 +237,7 @@ export function Stream({ c, mini, onReady, artist, report, preview }) {
   const id = identity(c);
   const current = useSyncExternalStore(listen, snapshot);
   const active = current?.id === id;
+  const [wave, peaks] = useState([]);
   const [source, set] = useState(null),
     [retry, again] = useState(0);
   useEffect(() => {
@@ -243,23 +255,21 @@ export function Stream({ c, mini, onReady, artist, report, preview }) {
     const error = () => done(false);
     a.addEventListener("loadedmetadata", loaded);
     a.addEventListener("error", error);
-    a.src = c.audio;
-    return () => {
-      disposed = true;
-      a.removeEventListener("loadedmetadata", loaded);
-      a.removeEventListener("error", error);
-      if (now?.a === a && preview) stop();
-      if (now?.a !== a) a.removeAttribute("src");
-    };
-  }, [id, retry]);
-  const [wave, peaks] = useState([]);
-  useEffect(() => {
-    let abort = new AbortController();
-    async function drawAudio() {
-      const context = new OfflineAudioContext(1, 1, 8000);
+    peaks([]);
+    const abort = new AbortController();
+    // Private uploads may be sent as a single response without byte ranges.
+    // Use the same local bytes for precise seeking and waveform analysis.
+    async function prepare() {
       const result = await fetch(c.audio, { signal: abort.signal });
-      if (!result.ok) return;
-      const buffer = await context.decodeAudioData(await result.arrayBuffer());
+      if (!result.ok) throw Error("Áudio indisponível");
+      const file = await result.blob();
+      if (disposed) return;
+      a.src = URL.createObjectURL(file);
+      drawAudio(file).catch(() => {});
+    }
+    async function drawAudio(file) {
+      const context = new OfflineAudioContext(1, 1, 8000);
+      const buffer = await context.decodeAudioData(await file.arrayBuffer());
       const samples = buffer
         .getChannelData(0)
         .subarray(c.from * buffer.sampleRate, c.to * buffer.sampleRate);
@@ -273,9 +283,17 @@ export function Stream({ c, mini, onReady, artist, report, preview }) {
       const max = Math.max(...rms, 0.001);
       if (!abort.signal.aborted) peaks(rms.map((n) => 3 + (30 * n) / max));
     }
-    drawAudio().catch(() => {});
-    return () => abort.abort();
-  }, [c.audio, c.from, c.to]);
+    prepare().catch(error);
+    return () => {
+      disposed = true;
+      abort.abort();
+      a.removeEventListener("loadedmetadata", loaded);
+      a.removeEventListener("error", error);
+      if (now?.a === a && preview) stop();
+      if (now?.a !== a) dispose(a);
+      else released.add(a);
+    };
+  }, [id, retry]);
   useEffect(() => {
     if (wave.length && now?.id === id) update({ ...now, wave });
   }, [wave]);
