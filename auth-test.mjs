@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-const email = randomUUID() + "@example.test",
+let email = randomUUID() + "@example.test",
   base = "http://127.0.0.1:3982";
 let issued = false;
 const mock = createServer(async (req, res) => {
@@ -109,6 +109,65 @@ try {
   console.log(
     "OK • link em nova aba, validação de usuário e remoção do fragmento",
   );
+  assert.equal((await post({ action: "demo" })).status(), 403);
+  assert.equal((await post({ action: "switch" })).status(), 403);
+  const orgs = new Set();
+  for (const [role, label] of [
+    ["creator", "Criador"],
+    ["artist", "Artista"],
+    ["brand", "Marca"],
+  ]) {
+    email = randomUUID() + "@example.test";
+    const signIn = async () => {
+      await p.goto(base + "/app");
+      await field("email").fill(email);
+      await p.getByText("Enviar acesso", { exact: true }).click();
+      await field("pin").fill("12345678");
+      await p.getByRole("button", { name: "Entrar", exact: true }).click();
+    };
+    await signIn();
+    await p.getByRole("button", { name: label, exact: true }).click();
+    await field("user").fill("Teste " + label);
+    if (role === "creator") {
+      await field("handle").fill("@teste");
+      await field("adult").check();
+    } else await field("name").fill("Equipe " + label);
+    await p.locator("form .primary").click();
+    await p.locator("aside .office").waitFor();
+    let data = await state();
+    assert.equal(data.role, role);
+    assert.equal(data.team, role !== "creator");
+    assert.equal(data.email, email);
+    assert.equal(data.campaigns.length, 0);
+    orgs.add(data.org);
+    if (role === "creator") {
+      const denied = await p.request.post(base + "/api/action", {
+        headers: { "X-Louder": "1" },
+        data: {
+          action: "artist",
+          name: "Teste",
+          genre: "Pop",
+          url: "https://example.test/artist",
+        },
+      });
+      assert.equal(denied.status(), 400);
+    }
+    await p.reload();
+    await p.locator("aside .office").waitFor();
+    await p.locator("aside .office").click();
+    await p.getByRole("button", { name: "Sair", exact: true }).click();
+    await field("email").waitFor();
+    assert.equal((await state()).guest, true);
+    await signIn();
+    await p.locator("aside .office").waitFor();
+    assert.equal((await state()).org, data.org);
+    await post({ action: "logout" });
+    console.log(
+      "OK • cadastro, permissões, persistência, saída e novo acesso",
+      role,
+    );
+  }
+  assert.equal(orgs.size, 3);
   console.log(
     "OK • Auth simulado, código inválido, entrada, criação, recarga, saída e rejeição de reuso",
   );

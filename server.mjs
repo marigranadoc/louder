@@ -320,12 +320,16 @@ app.use((err, req, res, next) => {
     err.name === "TimeoutError" ||
     err.message === "fetch failed"
   ) {
-    console.error("Louder request", err.code || err.name);
-    return res
-      .status(503)
-      .json({
-        error: "Serviço temporariamente indisponível. Tente novamente.",
-      });
+    console.error(
+      "Louder request",
+      err.code || err.name,
+      /tenant or user not found/i.test(err.message)
+        ? "unknown pooler tenant"
+        : "",
+    );
+    return res.status(503).json({
+      error: "Serviço temporariamente indisponível. Tente novamente.",
+    });
   }
   res.status(400).json({ error: err.message });
 });
