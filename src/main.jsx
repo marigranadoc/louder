@@ -5,6 +5,7 @@ import { Headphones } from "lucide-react";
 import React, { useState as state, useEffect as effect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Pencil,
   MessageCircleMore,
   ChevronsLeft,
   ChevronsRight,
@@ -3978,40 +3979,42 @@ function CampaignRows({ list }) {
           let a = items(c).filter(active),
             n = a.filter(checked).length;
           return (
-            <button
-              className="campaign"
-              data-origin={c.id}
-              key={c.id}
-              onClick={() => go("/campanhas/" + c.id)}
-            >
-              <Cover c={c} />
-              <div className="grow">
-                <strong>{c.name}</strong>
-                <small>{art(c)?.name}</small>
-              </div>
-              <div className="faces">
-                {a.slice(0, 3).map((i) => (
-                  <Avatar key={i.id} p={i} size={28} />
-                ))}
-                {a.length > 3 && <span>+{a.length - 3}</span>}
-              </div>
-              <div className="progress">
-                {a.length ? (
-                  <>
-                    <div>
-                      <b>
-                        {n}/{a.length}
-                      </b>{" "}
-                      entregas
-                    </div>
-                    <progress value={n} max={a.length} />
-                  </>
-                ) : (
-                  c.state
-                )}
-              </div>
-              <ChevronRight size={17} />
-            </button>
+            <div className="campaignRow" key={c.id}>
+              <button
+                className="campaign"
+                data-origin={c.id}
+                onClick={() => go("/campanhas/" + c.id)}
+              >
+                <Cover c={c} />
+                <div className="grow">
+                  <strong>{c.name}</strong>
+                  <small>{art(c)?.name}</small>
+                </div>
+                <div className="faces">
+                  {a.slice(0, 3).map((i) => (
+                    <Avatar key={i.id} p={i} size={28} />
+                  ))}
+                  {a.length > 3 && <span>+{a.length - 3}</span>}
+                </div>
+                <div className="progress">
+                  {a.length ? (
+                    <>
+                      <div>
+                        <b>
+                          {n}/{a.length}
+                        </b>{" "}
+                        entregas
+                      </div>
+                      <progress value={n} max={a.length} />
+                    </>
+                  ) : (
+                    c.state
+                  )}
+                </div>
+                <ChevronRight size={17} />
+              </button>
+              <EditCampaignButton c={c} compact />
+            </div>
           );
         })
       ) : (
@@ -4281,10 +4284,7 @@ function Campaigns() {
           <button className="outline" onClick={() => go("/agenda")}>
             Agenda
           </button>
-          <p>
-            Crie a campanha com a música, o briefing e as condições de
-            pagamento.
-          </p>
+
           <button
             className="outline"
             onClick={() => pick(library ? "" : "faixa")}
@@ -4330,6 +4330,133 @@ function Campaigns() {
     </>
   );
 }
+function EditCampaignButton({ c, compact = false }) {
+  if (!T || !["Aberta", "Pausada", "Rascunho"].includes(c.state)) return null;
+  const draft = c.state === "Rascunho";
+  const label = draft ? "Editar rascunho" : "Editar campanha";
+  return (
+    <button
+      type="button"
+      className="outline editCampaign"
+      aria-label={compact ? label + " · " + c.name : label}
+      title={label}
+      onClick={() => show(draft ? "Nova campanha" : "Editar campanha", c)}
+    >
+      <Pencil size={15} />
+      {compact ? "Editar" : label}
+    </button>
+  );
+}
+function CampaignEditor({ c }) {
+  const count = items(c).filter(live).length;
+  return (
+    <div className="campaignEditor">
+      <div className="line">
+        <Cover c={c} />
+        <div>
+          <b>{c.name}</b>
+          <small>
+            {art(c)?.name} · {c.state}
+          </small>
+        </div>
+      </div>
+      <p>
+        As mudanças valem para a página da campanha e os próximos convites.
+        {count > 0 &&
+          " Convites enviados e acordos existentes mantêm os termos originais."}
+      </p>
+      <Form
+        submit={(v) =>
+          act(
+            "editCampaign",
+            {
+              ...v,
+              id: c.id,
+              revision: c.revision ?? 0,
+              slots: Number(v.slots),
+              budget: Math.round(Number(v.budget) * 100),
+              duration: v.duration ? Number(v.duration) : null,
+              rounds: Number(v.rounds),
+              tolerance: Number(v.tolerance),
+              preview: !!v.preview,
+            },
+            () => show(),
+            "Campanha atualizada",
+          )
+        }
+      >
+        <F title="Objetivo" name="goal" value={c.goal} />
+        <F
+          title="Briefing"
+          name="rules"
+          type="textarea"
+          rows={5}
+          value={c.rules}
+        />
+        <F
+          title="Duração desejada do vídeo (s)"
+          name="duration"
+          type="number"
+          min={1}
+          max={3600}
+          optional
+          value={c.duration ?? ""}
+          placeholder="Livre"
+        />
+        <div className="pair">
+          <F
+            title="Rodadas de ajustes"
+            name="rounds"
+            type="number"
+            value={c.rounds ?? 2}
+          />
+          <F
+            title="Tolerância do trecho (s)"
+            name="tolerance"
+            type="number"
+            value={c.tolerance ?? 1}
+          />
+        </div>
+        <F
+          title="Pedir prévia antes da publicação"
+          name="preview"
+          type="checkbox"
+          optional
+          defaultChecked={c.preview}
+        />
+        <div className="pair">
+          <F title="Vagas" name="slots" type="number" min={1} value={c.slots} />
+          <F
+            title="Orçamento (R$)"
+            name="budget"
+            type="number"
+            min={0.01}
+            step=".01"
+            value={c.budget / 100}
+          />
+        </div>
+        <F
+          title="Direitos de uso"
+          name="rights"
+          type="textarea"
+          value={c.rights}
+        />
+        <F
+          title="Cancelamento"
+          name="cancel"
+          type="textarea"
+          value={c.cancel}
+        />
+        <div className="editActions">
+          <button type="button" className="outline" onClick={() => show()}>
+            Cancelar
+          </button>
+          <button className="primary">Salvar alterações</button>
+        </div>
+      </Form>
+    </div>
+  );
+}
 function Campaign({ c }) {
   let list = items(c),
     r = list.filter(review);
@@ -4358,6 +4485,7 @@ function Campaign({ c }) {
           </button>
         ) : (
           <>
+            <EditCampaignButton c={c} />
             {open(c) && art(c)?.verified && (
               <button
                 className="primary"
@@ -7679,6 +7807,9 @@ function Catalog({ list }) {
         </div>
       )}
       <div className="catalogTools">
+        <span className="catalogCount">
+          {filtered.length} {filtered.length === 1 ? "campanha" : "campanhas"}
+        </span>
         <button
           className="outline moreOptions"
           aria-label="Opções do catálogo"
@@ -7861,21 +7992,6 @@ function Catalog({ list }) {
         </div>
       ) : (
         <>
-          <button
-            className="intro"
-            onClick={() => update({ view: "listen" }, false)}
-          >
-            <small>
-              {filtered.length}{" "}
-              {filtered.length === 1 ? "campanha" : "campanhas"}
-            </small>
-            <b>{T ? "Suas campanhas" : "Encontre sua próxima faixa"}</b>
-            <span>
-              {T
-                ? "Abra uma campanha para analisar candidaturas, convidar e revisar vídeos."
-                : "Ouça os trechos e confira os briefings na aba Para você."}
-            </span>
-          </button>
           <div className="gallery">
             {filtered.map((c) => (
               <section key={c.id}>
@@ -7906,6 +8022,7 @@ function Catalog({ list }) {
                     </small>
                   </div>
                 </button>
+                <EditCampaignButton c={c} compact />
                 {bookmark(c)}
                 {T && (
                   <button
@@ -8179,6 +8296,10 @@ function Help() {
       "Abra Nova campanha, selecione a música, o briefing e o cachê. Escolha entre receber candidaturas ou convidar diretamente. Revise antes de publicar. As propostas ficam em Campanhas → Candidaturas.",
     ],
     [
+      "Como editar o briefing?",
+      "Em Campanhas, toque em Editar no cartão ou abra a campanha e escolha Editar campanha. Em campanhas abertas e pausadas, as mudanças valem para novos convites. Para propor mudanças em um acordo aceito, abra a entrega do criador.",
+    ],
+    [
       "Como enviar uma entrega?",
       "Em Explorar, ouça a música e envie sua ideia. Em Parcerias, abra Convites e revise os termos. Envie o link ou o arquivo no prazo da campanha.",
     ],
@@ -8249,7 +8370,11 @@ function Modal() {
     >
       <div className="inner">
         <div className="between">
-          <h2>{t}</h2>
+          <h2>
+            {t === "Nova campanha" && x?.state === "Rascunho"
+              ? "Editar rascunho"
+              : t}
+          </h2>
           <button aria-label="Fechar" onClick={() => show()}>
             <X />
           </button>
@@ -8267,8 +8392,11 @@ function Modal() {
               Cancelar campanha
             </button>
           </>
+        ) : t === "Editar campanha" ? (
+          <CampaignEditor c={x} />
         ) : t === "Ações da campanha" ? (
           <>
+            <EditCampaignButton c={x} />
             <button
               className="outline"
               onClick={() => go("/campanhas/" + x.id)}

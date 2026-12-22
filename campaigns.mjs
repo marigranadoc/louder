@@ -235,6 +235,44 @@ export async function mutate(req, { get, mail, base, uuid, support }) {
     }
     return o;
   }
+  if (a === "editCampaign") {
+    check(
+      team && ["Aberta", "Pausada"].includes(c?.state),
+      "Esta campanha não está disponível para edição.",
+    );
+    check(
+      (c.revision ?? 0) === b.revision,
+      "Outra pessoa editou esta campanha. Atualize a página antes de continuar.",
+    );
+    const next = { ...c, revision: b.revision + 1, preview: !!b.preview };
+    for (const key of ["goal", "rules", "rights", "cancel"])
+      next[key] = str(b[key]);
+    for (const key of ["rounds", "tolerance"]) next[key] = int(b[key]);
+    next.duration = b.duration == null ? null : int(b.duration, 1);
+    check(next.duration <= 3600, "A duração máxima é de 3.600 segundos.");
+    next.slots = int(b.slots, 1);
+    next.budget = int(b.budget, 1);
+    check(
+      next.budget >= c.cap,
+      "O orçamento precisa cobrir o cachê de ao menos uma entrega.",
+    );
+    validateBudget(next, o.items);
+    // Older partnerships may predate individual snapshots. Keep their original terms.
+    for (const item of o.items.filter((item) => item.cid === c.id)) {
+      const key = item.state === "Aceito" ? "agreement" : "offer";
+      if (!item[key]) {
+        const { budget, slots, owner, ...terms } = c;
+        item[key] = {
+          ...terms,
+          ...item.offer,
+          type: item.type ?? c.type,
+          cap: item.cap ?? c.cap,
+        };
+      }
+    }
+    Object.assign(c, next);
+    return o;
+  }
   if (a === "listing") {
     check(team && c && c.state === "Aberta");
     c.listed = !!b.listed;

@@ -830,3 +830,306 @@ body {
     animation: none;
   }
 }
+/* Keep the check square while the whole label remains tappable. */
+#root input[type="checkbox"] {
+  min-height: 19px;
+  max-height: 19px;
+  min-width: 19px;
+  max-width: 19px;
+  margin: 0;
+  align-self: center;
+  cursor: pointer;
+}
+#root label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-direction: row;
+  cursor: pointer;
+  min-height: 40px;
+  text-align: left;
+}
+#root .trial form label {
+  margin: 0;
+}
+#root .trial form label.check {
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 480;
+}
+.trial .demoIdentity {
+  gap: 12px;
+}
+.trial .signupSocial {
+  margin: 2px 0;
+  gap: 10px;
+}
+.trial .signupSocial > small {
+  margin-top: -5px;
+}
+#root
+  .trial
+  .demoIdentity
+  input:not([type="checkbox"], [type="file"], [type="range"]) {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 11px;
+}
+#root .trial label.check + label.check {
+  margin-top: -12px;
+}
+#root .trial .photoChoose {
+  padding: 0;
+}
+#root .trial .photoChoose > span:first-child {
+  width: 56px;
+  height: 56px;
+}
+#root .trial .authNote {
+  margin-top: 4px;
+  min-height: 38px;
+}
+#root .trialPrivacy {
+  margin-top: 6px;
+}
+#root .trial form > .primary {
+  min-height: 46px;
+  height: 46px;
+  margin-top: 10px;
+}
+#root .trial:has(.demoIdentity:not([hidden])) {
+  padding-block: 20px;
+  gap: 6px;
+}
+#root .trial .genres button,
+#root .trial .uxOptions button {
+  min-height: 38px;
+}
+#root .trial .adjust button {
+  min-height: 42px;
+}
+#root .trial .adjust input[type="range"] {
+  min-height: 24px;
+}
+#root .title:has(+ .campaignLibrary) {
+  margin-bottom: 12px;
+}
+#root .campaignLibrary {
+  justify-content: start;
+  margin: 0 0 8px;
+  gap: 8px;
+}
+#root .catalogTabs {
+  margin: 6px 0 0;
+}
+#root .catalogTools {
+  align-items: center;
+  margin: 12px 0;
+  gap: 10px;
+}
+.catalogCount {
+  margin-right: auto;
+  color: #666;
+  font-size: 13px;
+}
+#root .gallery .tileInfo {
+  position: static;
+  background: white;
+  backdrop-filter: none;
+  padding: 12px 15px 0;
+}
+#root .gallery .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  gap: 0;
+}
+#root .gallery .tile > .between {
+  margin-top: auto;
+  padding: 10px 55px 14px 15px;
+}
+#root .gallery .tileInfo p {
+  margin-top: 6px;
+}
+#root .gallery .poster {
+  aspect-ratio: 1.42;
+  flex: none;
+}
+#root .gallery .editCampaign {
+  position: absolute;
+  right: 65px;
+  top: 15px;
+  min-height: 40px;
+  gap: 6px;
+  box-shadow: 0 1px 4px #0002;
+}
+#root .gallery .save:has(+ .options) {
+  right: 12px;
+  bottom: 14px;
+  top: auto;
+}
+#root button.editCampaign {
+  flex: none;
+  font-weight: 560;
+  background: white;
+  color: #242424;
+}
+#root button.editCampaign:hover {
+  background: #fff3eb;
+  border-color: #f5a26d;
+  color: #ae4000;
+}
+.campaignRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.campaignRow + .campaignRow {
+  border-top: 1px solid #eee;
+}
+.campaignRow .campaign,
+.campaignRow .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .campaignEditor p {
+  line-height: 1.45;
+  font-size: 13px;
+  background: #fff4eb;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+  color: #733710;
+}
+.campaignEditor .line {
+  overflow-wrap: anywhere;
+}
+.campaignEditor .cover {
+  width: 46px;
+}
+.campaignEditor .pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+.campaignEditor .editActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 12px 0;
+  border-top: 1px solid #eee;
+}
+.campaignEditor fieldset {
+  min-width: 0;
+}
+#root .campaignEditor label.check {
+  margin-bottom: 10px;
+}
+#root .hero:has(.editCampaign) {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 767px) {
+  #root .title:has(+ .campaignLibrary) {
+    gap: 10px;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  #root .title:has(+ .campaignLibrary) h1 {
+    font-size: 24px;
+  }
+  #root .title:has(+ .campaignLibrary) .actions {
+    width: auto;
+  }
+  #root .title:has(+ .campaignLibrary) button {
+    font-size: 12px;
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  #root .gallery .editCampaign {
+    min-height: 44px;
+  }
+  #root .hero:has(.editCampaign) .grow {
+    flex: 1 1 calc(100% - 80px);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #root .hero:has(.editCampaign) button {
+    padding: 8px 11px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  #root .hero:has(.editCampaign) {
+    gap: 8px;
+  }
+  #root .campaignRow .campaign {
+    gap: 8px;
+  }
+  #root .campaignRow .editCampaign {
+    padding-inline: 8px;
+  }
+  #root .campaignRow .cover {
+    width: 38px;
+    flex: none;
+  }
+  #root .campaignRow .progress {
+    display: none;
+  }
+  #root .campaignEditor .pair label {
+    font-size: 12px;
+  }
+}
+#root .composePart {
+  gap: 14px;
+}
+#root .composePart label {
+  margin-bottom: 0;
+}
+#root .composePart > .pair {
+  align-items: end;
+}
+#root .composePart > p {
+  margin: 0;
+}
+#root .trial .trialPrivacy {
+  line-height: 1.45;
+}
+#root .trial .genres {
+  margin: 12px 0;
+}
+#root .campaignRow .editCampaign {
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  #root .composePart {
+    gap: 12px;
+    padding: 14px;
+  }
+  #root .composeJump {
+    padding: 8px 0;
+  }
+  #root .catalogTools {
+    margin: 8px 0 12px;
+  }
+  #root .campaignLibrary {
+    gap: 6px;
+  }
+  #root .campaignLibrary button {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 350px) {
+  #root .hero:has(.editCampaign) button {
+    padding-inline: 7px;
+  }
+  #root .gallery .editCampaign {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}
