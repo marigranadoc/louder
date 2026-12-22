@@ -67,7 +67,6 @@ import {
   CornerDownLeft,
   Undo2,
   SkipForward,
-  Headphones,
   Radio,
   BadgeCheck,
   CalendarClock,
@@ -495,11 +494,11 @@ function Sidebar() {
           </>
         ) : (
           <>
-            <small>Área do criador</small>
-            {link(["", "Meu estúdio", Headphones])}
+            <small>UGC musical</small>
+            {link(nav[0])}
             {link(["convites", "Convites", Inbox])}
             {link(["campanhas?view=list", "Minhas campanhas", Music2])}
-            {link(["entregas", "Minhas entregas", Clapperboard])}
+            {link(["entregas", "Meus vídeos", Clapperboard])}
             {link(["agenda", "Meus prazos", CalendarDays])}
             <small>Desempenho</small>
             {link(["caches", "Meus cachês", Wallet])}
@@ -842,10 +841,20 @@ function CreatorDesk({ invites = false }) {
     work = I.filter(active).sort(
       (a, b) => Number(due(b)) - Number(due(a)) || a.due - b.due,
     ),
-    pick = requests[0] || work[0];
+    pick = requests[0] || work[0],
+    firstName = (D.profile?.name || D.user || "").trim().split(/\s+/)[0],
+    artistName = pick && art(camp(pick))?.name;
   return (
     <div className="desk">
-      <Title title={invites ? "Convites" : "Seu estúdio"}>
+      <Title
+        title={
+          invites
+            ? "Convites para campanhas"
+            : firstName
+              ? `Oi, ${firstName}!`
+              : "Início"
+        }
+      >
         <button className="outline" onClick={() => go("/perfil")}>
           <UserRound size={17} />
           Meu perfil
@@ -853,15 +862,14 @@ function CreatorDesk({ invites = false }) {
       </Title>
       <p className="lead">
         {invites
-          ? "Confira o trecho, o prazo e o cachê antes de aceitar."
-          : (D.profile?.name || D.user).split(" ")[0] +
-            ", você tem " +
-            requests.length +
-            (requests.length === 1 ? " convite e " : " convites e ") +
-            work.filter(due).length +
-            (work.filter(due).length === 1
-              ? " entrega para preparar."
-              : " entregas para preparar.")}
+          ? "Ouça a música e confira o que o artista pediu, o prazo e o cachê antes de aceitar."
+          : requests.length
+            ? `${artistName || "Um artista"} convidou você pra criar um vídeo. Ouça o trecho e veja o briefing.`
+            : work.some(due)
+              ? "Confira o briefing e o prazo do seu próximo vídeo."
+              : work.length
+                ? "Acompanhe seus vídeos, os retornos dos artistas e os cachês."
+                : "Curte fazer covers, trends ou vídeos com música? Os convites dos artistas vão aparecer aqui."}
       </p>
       {pick && !invites && (
         <div
@@ -875,16 +883,19 @@ function CreatorDesk({ invites = false }) {
         >
           <small>
             <AudioLines size={18} />{" "}
-            {active(pick) ? "EM PRODUÇÃO" : "NOVO CONVITE"} · {pick.type}
+            {active(pick) ? status(pick).toUpperCase() : "NOVO CONVITE"} ·{" "}
+            {pick.type}
           </small>
           <h2>{camp(pick).name}</h2>
           <p>
-            {art(camp(pick))?.name} · Até {date(pick.due)} · {money(pick.cap)}{" "}
-            máx.
+            {art(camp(pick))?.name} · Entrega até {date(pick.due)} ·{" "}
+            {camp(pick).rate
+              ? "Até " + money(pick.cap)
+              : money(camp(pick).base) + " fixos"}
           </p>
           <div className="songActions">
             <button onClick={() => go("/convite/" + D.org + "/" + pick.id)}>
-              {active(pick) ? "Abrir entrega" : "Ver proposta"}
+              {active(pick) ? "Ver campanha" : "Ver convite"}
               <ArrowUpRight size={17} />
             </button>
             {camp(pick).audio && <Player c={camp(pick)} mini />}
@@ -895,8 +906,18 @@ function CreatorDesk({ invites = false }) {
         <div className="deskShort">
           {[
             [Inbox, "Convites", requests.length, "convites"],
-            [Clapperboard, "Em produção", work.filter(due).length, "entregas"],
-            [MessageCircleMore, "Não lidas", sum(work, unread), "mensagens"],
+            [
+              Clapperboard,
+              "Vídeos pendentes",
+              work.filter(due).length,
+              "entregas",
+            ],
+            [
+              MessageCircleMore,
+              "Mensagens novas",
+              sum(work, unread),
+              "mensagens",
+            ],
             [
               Wallet,
               "A receber",
@@ -919,7 +940,7 @@ function CreatorDesk({ invites = false }) {
           ))}
         </div>
       )}
-      <h2>{invites ? "Aguardando resposta" : "Minhas entregas"}</h2>
+      <h2>{invites ? "Aguardando resposta" : "Meus vídeos"}</h2>
       {(invites ? requests : work).map((i) => (
         <div className="jobLine" key={i.id}>
           <button onClick={() => go("/convite/" + D.org + "/" + i.id)}>
@@ -948,7 +969,7 @@ function CreatorDesk({ invites = false }) {
         <Empty>
           {invites
             ? "Nenhum convite pendente."
-            : "Quando você aceitar um convite, a entrega aparecerá aqui."}
+            : "Aceitou uma campanha? Acompanhe seu vídeo aqui, da gravação à aprovação."}
         </Empty>
       )}
     </div>
@@ -1248,11 +1269,11 @@ function App() {
           </main>
           <footer>
             {[
-              T ? nav[0] : ["", "Estúdio", Headphones],
+              nav[0],
               T
                 ? ["musicas", "Músicas", Music2]
                 : ["convites", "Convites", Inbox],
-              T ? nav[1] : nav[3],
+              T ? nav[1] : ["entregas", "Vídeos", Clapperboard],
               ["mensagens", "Chat", MessageCircleMore],
               ["perfil", "Perfil", UserRound],
             ].map(([p, t, Icon]) => (
@@ -2195,7 +2216,9 @@ function List({ kind, list, embedded }) {
       );
   return (
     <>
-      {!embedded && <Title title={kind} />}
+      {!embedded && (
+        <Title title={!T && kind === "Entregas" ? "Meus vídeos" : kind} />
+      )}
       {!embedded && (results || pay) && (
         <>
           <OverviewTabs />
@@ -2736,8 +2759,13 @@ function Work({ i, compact }) {
           </div>
         </div>
         <p>
-          1 {i.type === "UGC" ? "arquivo UGC" : i.type + " no seu perfil"} ·{" "}
-          {c.rate ? "Até " + money(c.cap) : money(c.base) + " fixos"}
+          1{" "}
+          {i.type === "UGC"
+            ? "vídeo UGC para enviar ao artista"
+            : i.type === "Reel"
+              ? "Reel para publicar no Instagram"
+              : "vídeo para publicar no " + i.type}{" "}
+          · {c.rate ? "Até " + money(c.cap) : money(c.base) + " fixos"}
         </p>
         <p>Prazo de entrega · {time(i.due)} (Brasília)</p>
         {compact ? (
@@ -2749,12 +2777,12 @@ function Work({ i, compact }) {
               ? "Revisar alteração"
               : due(i)
                 ? i.status === "Ajuste"
-                  ? "Corrigir entrega"
+                  ? "Ajustar vídeo"
                   : "Enviar link"
                 : pending(i) && !i.reading
                   ? "Enviar dados"
                   : active(i)
-                    ? status(i) + " · Ver trabalho"
+                    ? status(i) + " · Ver vídeo"
                     : "Revisar convite"}{" "}
             <ArrowRight />
           </button>
@@ -4305,7 +4333,7 @@ function Planner({ embedded }) {
             review(i)
               ? "Revisão"
               : i.status === "Ajuste"
-                ? "Corrigir entrega"
+                ? "Ajustar vídeo"
                 : "Entrega",
           ),
         pending(i) &&
