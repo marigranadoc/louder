@@ -2,9 +2,13 @@ import { marketAction, catalog } from "../market.mjs";
 import { seed } from "../seed.mjs";
 import { live } from "../model.mjs";
 import { mutate } from "../campaigns.mjs";
-const key = location.pathname.startsWith("/app/demo/artista")
-  ? "louder.preview.solo.v1"
-  : "louder.preview.v1";
+const storageKey = (role) =>
+  role === "artista"
+    ? "louder.preview.solo.v1"
+    : role === "marca"
+      ? "louder.preview.brand.v1"
+      : "louder.preview.v1";
+const key = storageKey(location.pathname.split("/")[3]);
 export function existing() {
   return !!sessionStorage.getItem(key);
 }
@@ -74,6 +78,7 @@ export async function previewApi(path, data = {}) {
   return {
     org: s.org,
     email: s.email,
+    role: team ? o.role || "artist" : "creator",
     team: !!team,
     solo: !!(team && o.solo),
     styles: team ? o.styles || [] : o.profiles?.[s.email]?.styles || [],
@@ -95,7 +100,8 @@ export async function previewApi(path, data = {}) {
   };
 }
 
-export function enterDemo(role) {
+export function enterDemo(role, setup) {
+  const key = storageKey(role);
   let existing;
   try {
     existing = JSON.parse(sessionStorage.getItem(key));
@@ -152,6 +158,38 @@ export function enterDemo(role) {
     o.campaigns = o.campaigns.filter((c) => c.artist === o.artists[0].id);
     o.items = o.items.filter((i) => o.campaigns.some((c) => c.id === i.cid));
   }
+  if (role === "marca") o.role = "brand";
+  if (setup && role === "criador") {
+    const person = o.contacts.find((x) => x.id === "p8");
+    const profile = setup.profiles[person.email];
+    const old = o.profiles[person.email];
+    Object.assign(old, { ...profile, marketId: old.marketId });
+    for (const record of [
+      person,
+      ...o.items.filter((i) => i.email === person.email),
+    ]) {
+      record.name = profile.name;
+      record.handle = profile.handle;
+      for (const m of record.messages || [])
+        if (m.side === "creator") m.name = profile.name;
+    }
+    o.demoCreator = person.email;
+    sessionStorage.removeItem("louder.preview.thread");
+  } else if (setup) {
+    Object.assign(o, {
+      user: setup.user,
+      name: setup.name,
+      role: setup.role,
+      styles: setup.styles,
+      social: setup.social,
+    });
+    if (o.solo)
+      Object.assign(o.artists[0], {
+        ...setup.artists[0],
+        id: o.artists[0].id,
+        verified: true,
+      });
+  }
   const lastThread = sessionStorage.getItem("louder.preview.thread");
   const creator =
     o.items.find((i) => i.id === lastThread && i.state === "Aceito") ||
@@ -160,11 +198,36 @@ export function enterDemo(role) {
   const email =
     role !== "criador"
       ? o.owner
-      : existing?.s?.email && existing.s.email !== o.owner
-        ? existing.s.email
-        : creator.email;
+      : setup
+        ? o.demoCreator
+        : existing?.s?.email && existing.s.email !== o.owner
+          ? existing.s.email
+          : lastThread && creator?.id === lastThread
+            ? creator.email
+            : o.demoCreator || creator?.email || "p8@demo.invalid";
   sessionStorage.setItem(
     key,
     JSON.stringify({ o, s: { org: "preview", email } }),
   );
+}
+
+export async function startDemo(values) {
+  const role =
+    values.role === "creator"
+      ? "criador"
+      : values.solo
+        ? "artista"
+        : values.role === "brand"
+          ? "marca"
+          : "produtor";
+  const s = {
+    org: "preview",
+    email: role === "criador" ? "p8@demo.invalid" : "rafael@demo.invalid",
+  };
+  const setup = await mutate(
+    { s, body: { ...values, action: "setup" } },
+    { uuid: () => crypto.randomUUID(), mail: async () => {} },
+  );
+  enterDemo(role, setup);
+  return role;
 }

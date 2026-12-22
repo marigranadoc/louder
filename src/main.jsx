@@ -153,12 +153,21 @@ const camp = (i) => {
                 ? "Aguardando dados"
                 : i.status;
 
-const demoRoute = /^\/app\/demo\/(criador|produtor|artista)(?=\/|$)/;
+const demoRoute =
+  /^\/app\/demo\/(criador|produtor|artista|marca|onboarding)(?=\/|$)/;
 let demoRole = location.pathname.match(demoRoute)?.[1];
 function DemoLinks() {
   return (
     <div className="tryLouder">
       <div className="authDivider">TESTAR SEM CADASTRO</div>
+      <a className="trySetup" href="/app/demo/onboarding">
+        <ArrowRight size={21} />
+        <span>
+          Testar cadastro completo
+          <small>Escolha seu perfil e personalize o painel</small>
+        </span>
+        <ChevronRight size={17} />
+      </a>
       <a href="/app/demo/criador">
         <UserRound size={22} />
         <span>
@@ -867,10 +876,15 @@ function Genres({ value = [] }) {
     </div>
   );
 }
-function Networks({ values = {}, creator = false, visible = false }) {
+function Networks({
+  values = {},
+  creator = false,
+  visible = false,
+  trial = false,
+}) {
   return (
     <>
-      <details className="netForm" open={!!D.email && !D.setup}>
+      <details className="netForm" open={trial || (!!D.email && !D.setup)}>
         <summary>Redes sociais</summary>
         <ProfileLinks p={{ social: values }} />
         <p>
@@ -906,9 +920,15 @@ function Networks({ values = {}, creator = false, visible = false }) {
       {creator && (
         <label className="optMarket">
           <input type="checkbox" name="visible" defaultChecked={visible} />
-          Mostrar meu perfil, estilos, links e visualizações da Louder para
-          artistas e marcas. Ao receber um convite, meu e-mail fica disponível
-          para a equipe da campanha.
+          {trial ? (
+            "Mostrar meu perfil no marketplace desta demo"
+          ) : (
+            <>
+              Mostrar meu perfil, estilos, links e visualizações da Louder para
+              artistas e marcas. Ao receber um convite, meu e-mail fica
+              disponível para a equipe da campanha.
+            </>
+          )}
         </label>
       )}
     </>
@@ -2031,10 +2051,17 @@ function App() {
                 <b>Demo de {D.solo ? "artista solo" : demoRole}</b>
                 <a
                   href={
-                    T && !D.solo ? "/app/demo/criador" : "/app/demo/produtor"
+                    T && !D.solo && D.role !== "brand"
+                      ? "/app/demo/criador"
+                      : "/app/demo/produtor"
                   }
                 >
-                  {T && !D.solo ? "Ver como criador" : "Ver como produtor"}
+                  {T && !D.solo && D.role !== "brand"
+                    ? "Ver como criador"
+                    : "Ver como produtor"}
+                </a>
+                <a className="redoSetup" href="/app/demo/onboarding">
+                  Refazer cadastro
                 </a>
                 <button onClick={() => login({ action: "logout" })}>
                   Sair da demo
@@ -4367,6 +4394,263 @@ function F({ title, name, type = "text", value, optional, options, ...props }) {
     </label>
   );
 }
+function IdentityFields({ kind, business, trial = false }) {
+  return (
+    <>
+      {" "}
+      <F name="user" title="Seu nome" />
+      {kind === "creator" ? (
+        <>
+          <F name="handle" title="Seu @ nas redes" placeholder="@seuperfil" />
+          <F
+            name="network"
+            title="Rede principal"
+            options={["Instagram", "TikTok", "YouTube"]}
+          />
+          <F type="checkbox" name="adult" title="Tenho 18 anos ou mais" />
+        </>
+      ) : (
+        <>
+          <F
+            name="name"
+            key={business}
+            title={
+              business === "brand"
+                ? "Nome da marca"
+                : business === "solo"
+                  ? "Nome artístico"
+                  : "Nome do escritório ou produtora"
+            }
+          />
+          {business === "solo" && (
+            <>
+              <F
+                name="url"
+                type="url"
+                title="Link do seu perfil oficial"
+                placeholder="https://…"
+              />
+              {trial ? (
+                <small>
+                  Use um link de exemplo, como https://instagram.com/seuartista.
+                  A verificação será simulada.
+                </small>
+              ) : (
+                <small>
+                  Vamos verificar o vínculo antes de liberar os convites e as
+                  candidaturas.
+                </small>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+function DemoOnboarding() {
+  const [kind, select] = state(""),
+    [business, represent] = state(""),
+    [page, move] = state("role"),
+    [busy, lock] = state(false),
+    [error, warn] = state("");
+  const creator = kind === "creator";
+  const steps = creator
+    ? ["role", "profile", "styles", "social"]
+    : ["role", "business", "profile", "styles", "social"];
+  const headers = {
+    role: "Como você quer usar a Louder?",
+    business: "Quem você representa?",
+    profile: "Crie seu perfil",
+    styles: "Qual é o seu som?",
+    social: "Suas redes sociais",
+  };
+  const descriptions = {
+    role: "Teste o cadastro com dados de exemplo, sem precisar de e-mail.",
+    business: "O painel se adapta à sua forma de trabalhar.",
+    profile: creator
+      ? "Apresente-se aos artistas que buscam criadores."
+      : "Essas informações vão aparecer no seu painel.",
+    styles: creator
+      ? "Escolha até três estilos para encontrar campanhas que combinam com você."
+      : "Escolha até três estilos para encontrar criadores para suas campanhas.",
+    social:
+      "Adicione os perfis que quiser testar. Você também pode continuar sem preencher.",
+  };
+  function change(next) {
+    warn("");
+    move(next);
+    window.scrollTo(0, 0);
+  }
+  const options =
+    page === "role"
+      ? [
+          [
+            "creator",
+            "Criador",
+            "Quero criar vídeos, covers e trends com músicas.",
+            Clapperboard,
+          ],
+          [
+            "producer",
+            "Produtor",
+            "Quero divulgar músicas e contratar criadores.",
+            Megaphone,
+          ],
+        ]
+      : [
+          [
+            "solo",
+            "Artista solo",
+            "Vou divulgar minhas próprias músicas.",
+            MicVocal,
+          ],
+          [
+            "multi",
+            "Vários artistas",
+            "Gerencio campanhas para um elenco.",
+            Users,
+          ],
+          [
+            "brand",
+            "Marca",
+            "Quero contratar criadores para minha marca.",
+            Building2,
+          ],
+        ];
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget;
+    if (page === "profile") {
+      for (const input of form.querySelectorAll(
+        ".demoIdentity input,.demoIdentity select",
+      )) {
+        if (!input.reportValidity()) return;
+        if (input.name === "url") {
+          const u = new URL(input.value);
+          if (u.protocol !== "https:" || u.username || u.password) {
+            warn("Use um link HTTPS válido para seu perfil oficial.");
+            input.focus();
+            return;
+          }
+        }
+        if (input.required && !input.value.trim()) {
+          warn("Preencha os campos do perfil.");
+          input.focus();
+          return;
+        }
+      }
+      change("styles");
+      return;
+    }
+    if (page === "styles") {
+      change("social");
+      return;
+    }
+    if (page !== "social") return;
+    lock(true);
+    try {
+      const { startDemo } = await import("./demo.mjs");
+      const role = await startDemo({
+        ...Object.fromEntries(new FormData(form)),
+        role: creator ? "creator" : business === "brand" ? "brand" : "artist",
+        solo: !creator && business === "solo",
+      });
+      location.assign("/app/demo/" + role);
+    } catch (e) {
+      warn(e.message);
+      lock(false);
+    }
+  }
+  return (
+    <div className="login authPanel trial">
+      <Logo />
+      <div className="trialBadge">Demonstração</div>
+      {kind && page !== "role" && (
+        <div
+          className="trialProgress"
+          aria-label={
+            "Etapa " + (steps.indexOf(page) + 1) + " de " + steps.length
+          }
+        >
+          {steps.map((s, index) => (
+            <i key={s} className={index <= steps.indexOf(page) ? "done" : ""} />
+          ))}
+        </div>
+      )}
+      <h2>{headers[page]}</h2>
+      <p>{descriptions[page]}</p>
+      {["role", "business"].includes(page) && (
+        <div className="trialOptions">
+          {options.map(([id, title, hint, Icon]) => (
+            <button
+              key={id}
+              onClick={() => {
+                if (page === "role") {
+                  select(id);
+                  change(id === "creator" ? "profile" : "business");
+                } else {
+                  represent(id);
+                  change("profile");
+                }
+              }}
+            >
+              <Icon size={21} />
+              <span>
+                <b>{title}</b>
+                <small>{hint}</small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        noValidate
+        onSubmit={submit}
+        hidden={page === "role" || page === "business"}
+        key={kind + "-" + business}
+      >
+        <div hidden={page !== "profile"} className="demoIdentity">
+          <IdentityFields kind={kind} business={business} trial />
+        </div>
+        <div hidden={page !== "styles"}>
+          <Genres />
+        </div>
+        <div hidden={page !== "social"}>
+          <Networks creator={creator} trial />
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" disabled={busy} className="primary">
+          {busy
+            ? "Preparando painel…"
+            : page === "social"
+              ? "Entrar no painel"
+              : "Continuar"}
+          <ArrowRight size={17} />
+        </button>
+      </form>
+      {page !== "role" ? (
+        <button
+          className="authNote"
+          disabled={busy}
+          onClick={() => change(steps[steps.indexOf(page) - 1])}
+        >
+          Voltar
+        </button>
+      ) : (
+        <a className="authNote" href="/app">
+          Voltar ao login
+        </a>
+      )}
+      <small className="trialPrivacy">
+        Os dados da demo ficam nesta aba. Nenhuma conta real será criada.
+      </small>
+    </div>
+  );
+}
+
 function Login() {
   const [kind, setKind] = state("creator"),
     [business, businessMode] = state("solo");
@@ -4476,50 +4760,7 @@ function Login() {
               )
             }
           >
-            <F name="user" title="Seu nome" />
-            {kind === "creator" ? (
-              <>
-                <F
-                  name="handle"
-                  title="Seu @ nas redes"
-                  placeholder="@seuperfil"
-                />
-                <F
-                  name="network"
-                  title="Rede principal"
-                  options={["Instagram", "TikTok", "YouTube"]}
-                />
-                <F type="checkbox" name="adult" title="Tenho 18 anos ou mais" />
-              </>
-            ) : (
-              <>
-                <F
-                  name="name"
-                  key={business}
-                  title={
-                    business === "brand"
-                      ? "Nome da marca"
-                      : business === "solo"
-                        ? "Nome artístico"
-                        : "Nome do escritório ou produtora"
-                  }
-                />
-                {business === "solo" && (
-                  <>
-                    <F
-                      name="url"
-                      type="url"
-                      title="Link do seu perfil oficial"
-                      placeholder="https://…"
-                    />
-                    <small>
-                      Vamos verificar o vínculo antes de liberar os convites e
-                      as candidaturas.
-                    </small>
-                  </>
-                )}
-              </>
-            )}
+            <IdentityFields kind={kind} business={business} />
             <Genres key={"styles-" + kind} />
             <Networks creator={kind === "creator"} />
             <button className="primary">
@@ -6672,6 +6913,11 @@ function ConfirmAccess({ token }) {
   );
 }
 async function init() {
+  if (demoRole === "onboarding") {
+    D = { setup: true, demo: true };
+    root.render(<DemoOnboarding />);
+    return;
+  }
   if (demoRole) {
     const { enterDemo } = await import("./demo.mjs");
     enterDemo(demoRole);

@@ -1255,3 +1255,197 @@ dialog.composerDialog {
   font-weight: 400;
   color: #666;
 }
+.tryLouder a.trySetup {
+  border-color: #ffb894;
+  background: #fff6ee;
+}
+.authPanel.trial {
+  width: min(440px, 100%);
+  align-items: stretch;
+}
+.trial [hidden] {
+  display: none !important;
+}
+.trial .logo {
+  align-self: center;
+  margin: 0 auto 18px;
+}
+.trial .trialBadge {
+  align-self: center;
+  background: #fff1e7;
+  color: #a23c00;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 13px;
+  border-radius: 40px;
+  margin-bottom: 18px;
+}
+.trial h2 {
+  font-size: 28px;
+  line-height: 1.18;
+  letter-spacing: -1px;
+  margin: 0 auto 8px;
+  text-wrap: balance;
+}
+.trial > p {
+  max-width: 355px;
+  text-wrap: balance;
+  align-self: center;
+}
+.trialProgress,
+.trialOptions {
+  display: flex;
+  gap: 9px;
+}
+.trialProgress {
+  margin-bottom: 22px;
+  gap: 5px;
+}
+.trialProgress i {
+  height: 4px;
+  border-radius: 6px;
+  background: #eee;
+  flex: 1;
+}
+.trialProgress i.done {
+  background: #f85f07;
+}
+.trialOptions {
+  flex-direction: column;
+}
+.trialOptions button {
+  height: auto;
+  min-height: 84px;
+  padding: 16px;
+  text-align: left;
+  background: white;
+  border: 1px solid #dedede;
+  border-radius: 17px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.trialOptions button:hover,
+.trialOptions button:focus-visible {
+  background: #fff7f2;
+  border-color: #f85f07;
+}
+.trialOptions span {
+  flex: 1;
+  min-width: 0;
+}
+.trialOptions b {
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+.trialOptions small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #646464;
+  font-weight: 420;
+}
+.trialOptions svg:first-child {
+  background: #fff1e7;
+  color: #ec5909;
+  border-radius: 13px;
+  padding: 10px;
+  width: 42px;
+  height: 42px;
+}
+.trialOptions svg:last-child {
+  color: #818181;
+}
+.trial form,
+.trial .genres,
+.trial .netForm {
+  text-align: left;
+  margin: 0;
+}
+.trial .netForm > summary,
+.trial .netForm > p {
+  display: none;
+}
+.trial .demoIdentity,
+.trial .netForm[open] {
+  display: grid;
+  gap: 14px;
+}
+.trial form label:not(.check, .optMarket) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.trial .genres button {
+  padding: 9px 14px;
+  font-size: 14px;
+}
+.trial .genres > div {
+  gap: 8px;
+}
+.trial .primary {
+  margin-top: 16px;
+}
+.trial .optMarket {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: 13px;
+}
+.trial .authNote {
+  display: block;
+  text-align: center;
+  margin: 16px 0 0;
+  height: auto;
+  width: auto;
+  align-self: center;
+  font-size: 14px;
+  line-height: 22px;
+}
+.trialPrivacy {
+  color: #717171;
+  font-size: 12px;
+  line-height: 18px;
+  align-self: center;
+  margin-top: 24px;
+  max-width: 310px;
+  text-wrap: balance;
+}
+.trial p[role="alert"] {
+  color: #ad3411;
+  margin: 8px 0;
+}
+@media (max-width: 550px) {
+  .demoBar .redoSetup {
+    margin-left: auto;
+  }
+  .demoBar {
+    justify-content: space-between;
+  }
+  .trial h2 {
+    font-size: 25px;
+  }
+  .trial .genres button {
+    padding: 8px 12px;
+  }
+}
+@media (max-width: 560px) {
+  .shell .demoBar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 12px;
+    padding: 10px 16px;
+  }
+  .shell .demoBar b {
+    font-size: 12px;
+  }
+  .shell .demoBar .redoSetup {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .shell .demoBar button {
+    padding: 0;
+    justify-self: end;
+  }
+}

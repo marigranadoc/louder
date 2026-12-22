@@ -162,7 +162,7 @@ try {
     ["/configuracoes", ".preferences"],
     ["/campanhas?view=list", ".rows"],
   ]) {
-    await p.goto(base + (path==="/"?"/app":path));
+    await p.goto(base + (path === "/" ? "/app" : path));
 
     await p.waitForSelector(sel);
     if (path === "/configuracoes" || path === "/perfil")
@@ -219,6 +219,56 @@ try {
     ),
     360,
   );
+  const calls = [];
+  p.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/")) calls.push(r.url());
+  });
+  await p.goto(base + "/app/demo/onboarding");
+  const input = (n) => p.locator(".trial [name=" + n + "]");
+  const next = (title) => p.getByText(title, { exact: true }).click();
+  for (const [role, choice] of [
+    ["criador", ""],
+    ["artista", "Artista solo"],
+    ["produtor", "Vários artistas"],
+    ["marca", "Marca"],
+  ]) {
+    await next(choice ? "Produtor" : "Criador");
+    if (choice) await next(choice);
+    await input("user").fill("Nina");
+    if (choice) await input("name").fill("Nome QA");
+    else {
+      await input("handle").fill("@nina");
+      await input("adult").check();
+    }
+    if (role === "artista")
+      await input("url").fill("https://instagram.com/nina");
+    await next("Continuar");
+    for (const genre of ["Pop", "Rock", "Sertanejo"]) await next(genre);
+    assert.ok(await p.getByText("Funk", { exact: true }).isDisabled());
+    await next("Continuar");
+    await input("TikTok").fill("@nina");
+    await next("Voltar");
+    await next("Continuar");
+    assert.equal(await input("TikTok").inputValue(), "@nina");
+    await next("Entrar no painel");
+    await p.locator(".demoBar").waitFor();
+    assert.equal(new URL(p.url()).pathname, "/app/demo/" + role);
+    assert.equal(
+      await p.locator(".office b").first().textContent(),
+      choice ? "Nome QA" : "Nina",
+    );
+    await p.goto(base + "/app/demo/" + role + "/preferencias");
+    assert.equal(
+      await p.locator("[name=styles]").first().inputValue(),
+      "Pop,Rock,Sertanejo",
+    );
+    assert.equal(
+      await p.locator("[name=TikTok]").first().inputValue(),
+      "https://www.tiktok.com/@nina",
+    );
+    await next("Refazer cadastro");
+  }
+  assert.deepEqual(calls, []);
   console.log(errors);
   assert.equal(errors.length, 0);
 } finally {
